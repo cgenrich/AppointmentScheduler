@@ -1,34 +1,22 @@
 package com.example.slabiak.appointmentscheduler.entity;
 
 import com.example.slabiak.appointmentscheduler.entity.user.User;
+import org.springframework.data.annotation.Transient;
+import org.springframework.data.relational.core.mapping.Table;
 
-import javax.persistence.*;
 import java.util.List;
 
-@Entity
-@Table(name = "works")
+@Table("works")
 public class Work extends BaseEntity {
 
-    @Column(name = "name")
     private String name;
-
-    @Column(name = "description")
     private String description;
-
-    @Column(name = "price")
     private double price;
-
-    @Column(name = "duration")
     private int duration;
-
-    @Column(name = "editable")
     private boolean editable;
-
-    @Column(name = "target")
     private String targetCustomer;
 
-    @ManyToMany
-    @JoinTable(name = "works_providers", joinColumns = @JoinColumn(name = "id_work"), inverseJoinColumns = @JoinColumn(name = "id_user"))
+    @Transient
     private List<User> providers;
 
     public Work() {

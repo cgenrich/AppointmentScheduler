@@ -1,49 +1,39 @@
 package com.example.slabiak.appointmentscheduler.entity;
 
+import org.springframework.data.annotation.Transient;
+import org.springframework.data.relational.core.mapping.Table;
 import org.springframework.format.annotation.DateTimeFormat;
 
-import javax.persistence.Column;
-import javax.persistence.Entity;
-import javax.persistence.OneToMany;
-import javax.persistence.Table;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 
 // statuses: issued,paid
 
-@Entity
-@Table(name = "invoices")
+@Table("invoices")
 public class Invoice extends BaseEntity {
 
-    @Column(name = "number")
     private String number;
-
-    @Column(name = "status")
     private String status;
-
-    @Column(name = "total_amount")
     private double totalAmount;
 
     @DateTimeFormat(pattern = "MM/dd/yyyy")
-    @Column(name = "issued")
     private LocalDateTime issued;
 
-    @OneToMany(mappedBy = "invoice")
+    @Transient
     private List<Appointment> appointments;
 
     public Invoice() {
     }
 
-    public Invoice(String number, String status, LocalDateTime issued, List<Appointment> appointments2) {
+    public Invoice(String number, String status, LocalDateTime issued, List<Appointment> appointments) {
         this.number = number;
         this.status = status;
         this.issued = issued;
-        this.appointments = new ArrayList<>();
-        for (Appointment a : appointments2) {
-            this.appointments.add(a);
-            a.setInvoice(this);
-            totalAmount += a.getWork().getPrice();
+        this.appointments = appointments;
+        if (appointments != null) {
+            this.totalAmount = appointments.stream()
+                    .mapToDouble(a -> a.getWork().getPrice())
+                    .sum();
         }
     }
 

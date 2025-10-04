@@ -4,7 +4,6 @@ import com.example.slabiak.appointmentscheduler.dao.InvoiceRepository;
 import com.example.slabiak.appointmentscheduler.entity.Appointment;
 import com.example.slabiak.appointmentscheduler.entity.AppointmentStatus;
 import com.example.slabiak.appointmentscheduler.entity.Invoice;
-import com.example.slabiak.appointmentscheduler.entity.user.customer.Customer;
 import com.example.slabiak.appointmentscheduler.security.CustomUserDetails;
 import com.example.slabiak.appointmentscheduler.service.AppointmentService;
 import com.example.slabiak.appointmentscheduler.service.InvoiceService;
@@ -12,9 +11,12 @@ import com.example.slabiak.appointmentscheduler.service.NotificationService;
 import com.example.slabiak.appointmentscheduler.service.UserService;
 import com.example.slabiak.appointmentscheduler.util.PdfGeneratorUtil;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.reactive.TransactionalOperator;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.io.File;
 import java.time.LocalDate;
@@ -30,93 +32,117 @@ public class InvoiceServiceImpl implements InvoiceService {
     private final UserService userService;
     private final AppointmentService appointmentService;
     private final NotificationService notificationService;
+    private final TransactionalOperator transactionalOperator;
 
-    public InvoiceServiceImpl(InvoiceRepository invoiceRepository, PdfGeneratorUtil pdfGeneratorUtil, UserService userService, AppointmentService appointmentService, NotificationService notificationService) {
+    public InvoiceServiceImpl(InvoiceRepository invoiceRepository, PdfGeneratorUtil pdfGeneratorUtil, UserService userService, AppointmentService appointmentService, NotificationService notificationService, TransactionalOperator transactionalOperator) {
         this.invoiceRepository = invoiceRepository;
         this.pdfGeneratorUtil = pdfGeneratorUtil;
         this.userService = userService;
         this.appointmentService = appointmentService;
         this.notificationService = notificationService;
+        this.transactionalOperator = transactionalOperator;
     }
 
     @Override
-    public String generateInvoiceNumber() {
-        List<Invoice> invoices = invoiceRepository.findAllIssuedInCurrentMonth(LocalDate.now().with(TemporalAdjusters.firstDayOfMonth()).atStartOfDay());
-        int nextInvoiceNumber = invoices.size() + 1;
-        LocalDateTime today = LocalDateTime.now();
-        return "FV/" + today.getYear() + "/" + today.getMonthValue() + "/" + nextInvoiceNumber;
+    public Mono<String> generateInvoiceNumber() {
+        return invoiceRepository.findByIssuedAfter(LocalDate.now().with(TemporalAdjusters.firstDayOfMonth()).atStartOfDay())
+                .count()
+                .map(count -> {
+                    long nextInvoiceNumber = count + 1;
+                    LocalDateTime today = LocalDateTime.now();
+                    return "FV/" + today.getYear() + "/" + today.getMonthValue() + "/" + nextInvoiceNumber;
+                });
     }
 
     @Override
-    public void createNewInvoice(Invoice invoice) {
-        invoiceRepository.save(invoice);
+    public Mono<Void> createNewInvoice(Invoice invoice) {
+        return invoiceRepository.save(invoice).then();
     }
 
     @Override
-    public Invoice getInvoiceByAppointmentId(int appointmentId) {
+    public Mono<Invoice> getInvoiceByAppointmentId(int appointmentId) {
         return invoiceRepository.findByAppointmentId(appointmentId);
     }
 
     @Override
-    public Invoice getInvoiceById(int invoiceId) {
+    public Mono<Invoice> getInvoiceById(int invoiceId) {
         return invoiceRepository.findById(invoiceId)
-                .orElseThrow(RuntimeException::new);
+                .switchIfEmpty(Mono.error(new RuntimeException("Invoice not found")));
     }
 
     @Override
     @PreAuthorize("hasRole('ADMIN')")
-    public List<Invoice> getAllInvoices() {
+    public Flux<Invoice> getAllInvoices() {
         return invoiceRepository.findAll();
     }
 
     @Override
-    public File generatePdfForInvoice(int invoiceId) {
-        CustomUserDetails currentUser = (CustomUserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-        Invoice invoice = invoiceRepository.getOne(invoiceId);
-        if (!isUserAllowedToDownloadInvoice(currentUser, invoice)) {
-            throw new org.springframework.security.access.AccessDeniedException("Unauthorized");
-        }
-        return pdfGeneratorUtil.generatePdfFromInvoice(invoice);
+    public Mono<File> generatePdfForInvoice(int invoiceId) {
+        Mono<CustomUserDetails> currentUserMono = ReactiveSecurityContextHolder.getContext()
+                .map(ctx -> (CustomUserDetails) ctx.getAuthentication().getPrincipal());
+
+        return currentUserMono.zipWith(getInvoiceById(invoiceId))
+                .flatMap(tuple -> {
+                    CustomUserDetails user = tuple.getT1();
+                    Invoice invoice = tuple.getT2();
+                    return isUserAllowedToDownloadInvoice(user, invoice)
+                            .flatMap(isAllowed -> {
+                                if (!isAllowed) {
+                                    return Mono.error(new org.springframework.security.access.AccessDeniedException("Unauthorized"));
+                                }
+                                return Mono.fromCallable(() -> pdfGeneratorUtil.generatePdfFromInvoice(invoice))
+                                        .subscribeOn(Schedulers.boundedElastic());
+                            });
+                });
     }
 
     @Override
-    public boolean isUserAllowedToDownloadInvoice(CustomUserDetails user, Invoice invoice) {
-        int userId = user.getId();
-        if (user.hasRole("ROLE_ADMIN")) {
-            return true;
+    public Mono<Boolean> isUserAllowedToDownloadInvoice(CustomUserDetails user, Invoice invoice) {
+        if (user.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"))) {
+            return Mono.just(true);
         }
-        for (Appointment a : invoice.getAppointments()) {
-            if (a.getProvider().getId() == userId || a.getCustomer().getId() == userId) {
-                return true;
-            }
-        }
-        return false;
+        return Flux.fromIterable(invoice.getAppointments())
+                .any(a -> a.getProviderId() == user.getId() || a.getCustomerId() == user.getId());
     }
 
     @Override
     @PreAuthorize("hasRole('ADMIN')")
-    public void changeInvoiceStatusToPaid(int invoiceId) {
-        Invoice invoice = invoiceRepository.getOne(invoiceId);
-        invoice.setStatus("paid");
-        invoiceRepository.save(invoice);
+    public Mono<Void> changeInvoiceStatusToPaid(int invoiceId) {
+        return invoiceRepository.findById(invoiceId)
+                .flatMap(invoice -> {
+                    invoice.setStatus("paid");
+                    return invoiceRepository.save(invoice);
+                })
+                .then();
     }
 
-    @Transactional
     @Override
-    public void issueInvoicesForConfirmedAppointments() {
-        List<Customer> customers = userService.getAllCustomers();
-        for (Customer customer : customers) {
-            List<Appointment> appointmentsToIssueInvoice = appointmentService.getConfirmedAppointmentsByCustomerId(customer.getId());
-            if (!appointmentsToIssueInvoice.isEmpty()) {
-                for (Appointment a : appointmentsToIssueInvoice) {
-                    a.setStatus(AppointmentStatus.INVOICED);
-                    appointmentService.updateAppointment(a);
-                }
-                Invoice invoice = new Invoice(generateInvoiceNumber(), "issued", LocalDateTime.now(), appointmentsToIssueInvoice);
-                invoiceRepository.save(invoice);
-                notificationService.newInvoice(invoice, true);
-            }
+    public Mono<Void> issueInvoicesForConfirmedAppointments() {
+        return userService.getAllCustomers()
+                .flatMap(customer -> {
+                    Mono<List<Appointment>> appointmentsToIssueInvoiceMono = appointmentService.getConfirmedAppointmentsByCustomerId(customer.getId())
+                            .collectList();
 
-        }
+                    return appointmentsToIssueInvoiceMono
+                            .filter(appointments -> !appointments.isEmpty())
+                            .flatMap(appointments -> {
+                                Mono<Void> updateAppointments = Flux.fromIterable(appointments)
+                                        .flatMap(appointment -> {
+                                            appointment.setStatus(AppointmentStatus.INVOICED);
+                                            return appointmentService.updateAppointment(appointment);
+                                        }).then();
+
+                                Mono<Invoice> createInvoice = generateInvoiceNumber()
+                                        .map(invoiceNumber -> new Invoice(invoiceNumber, "issued", LocalDateTime.now(), appointments));
+
+                                return createInvoice
+                                        .flatMap(invoiceRepository::save)
+                                        .flatMap(savedInvoice -> notificationService.newInvoice(savedInvoice, true))
+                                        .then(updateAppointments);
+
+                            });
+                })
+                .as(transactionalOperator::transactional)
+                .then();
     }
 }

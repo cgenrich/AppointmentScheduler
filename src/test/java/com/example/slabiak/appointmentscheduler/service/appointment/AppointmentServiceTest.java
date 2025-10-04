@@ -6,30 +6,30 @@ import com.example.slabiak.appointmentscheduler.entity.Work;
 import com.example.slabiak.appointmentscheduler.entity.WorkingPlan;
 import com.example.slabiak.appointmentscheduler.entity.user.customer.Customer;
 import com.example.slabiak.appointmentscheduler.entity.user.provider.Provider;
-import com.example.slabiak.appointmentscheduler.service.EmailService;
+import com.example.slabiak.appointmentscheduler.service.JwtTokenService;
 import com.example.slabiak.appointmentscheduler.service.NotificationService;
 import com.example.slabiak.appointmentscheduler.service.UserService;
 import com.example.slabiak.appointmentscheduler.service.WorkService;
 import com.example.slabiak.appointmentscheduler.service.impl.AppointmentServiceImpl;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.mockito.junit.jupiter.MockitoExtension;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
-import static org.junit.Assert.assertEquals;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-import static org.mockito.internal.verification.VerificationModeFactory.times;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.*;
 
-@RunWith(MockitoJUnitRunner.class)
+@ExtendWith(MockitoExtension.class)
 public class AppointmentServiceTest {
 
     @Mock
@@ -39,34 +39,29 @@ public class AppointmentServiceTest {
     private WorkService workService;
 
     @Mock
-    private EmailService emailService;
-
-    @Mock
     private UserService userService;
 
     @Mock
     private NotificationService notificationService;
 
+    @Mock
+    private JwtTokenService jwtTokenService;
 
     @InjectMocks
     private AppointmentServiceImpl appointmentService;
 
-
     private int customerId;
     private int providerId;
     private int workId;
-
     private Appointment appointment;
-    private Optional<Appointment> optionalAppointment;
     private List<Appointment> appointments;
     private int appointmentId;
     private Work work;
     private Provider provider;
     private Customer customer;
 
-    @Before
+    @BeforeEach
     public void initObjects() {
-
         customerId = 1;
         providerId = 2;
         workId = 3;
@@ -81,106 +76,117 @@ public class AppointmentServiceTest {
         appointment = new Appointment();
         appointmentId = 1;
         appointment.setId(appointmentId);
-        optionalAppointment = Optional.of(appointment);
         appointments = new ArrayList<>();
         appointments.add(appointment);
-
     }
 
     @Test
     public void shouldBookAppointmentWhenAllConditionsMet() {
-        LocalDateTime startOfNewAppointment = LocalDateTime.of(2019, 01, 01, 6, 0);
+        LocalDateTime startOfNewAppointment = LocalDateTime.of(2019, 1, 1, 6, 0);
 
-        when(workService.isWorkForCustomer(workId, customerId)).thenReturn(true);
-        when(workService.getWorkById(workId)).thenReturn(work);
-        when(userService.getProviderById(providerId)).thenReturn(provider);
-        when(userService.getCustomerById(customerId)).thenReturn(customer);
+        when(workService.isWorkForCustomer(workId, customerId)).thenReturn(Mono.just(true));
+        when(workService.getWorkById(workId)).thenReturn(Mono.just(work));
+        when(userService.getProviderById(providerId)).thenReturn(Mono.just(provider));
+        when(userService.getCustomerById(customerId)).thenReturn(Mono.just(customer));
+        when(appointmentRepository.findByProviderIdAndStartBetween(anyInt(), any(), any())).thenReturn(Flux.empty());
+        when(appointmentRepository.findByCustomerIdAndStartBetween(anyInt(), any(), any())).thenReturn(Flux.empty());
+        when(appointmentRepository.save(any(Appointment.class))).thenReturn(Mono.just(appointment));
+        when(notificationService.newNewAppointmentScheduledNotification(any(Appointment.class), anyBoolean())).thenReturn(Mono.empty());
+
+        StepVerifier.create(appointmentService.createNewAppointment(workId, providerId, customerId, startOfNewAppointment))
+                .verifyComplete();
 
         ArgumentCaptor<Appointment> argumentCaptor = ArgumentCaptor.forClass(Appointment.class);
-        appointmentService.createNewAppointment(workId, providerId, customerId, startOfNewAppointment);
-
         verify(appointmentRepository, times(1)).save(argumentCaptor.capture());
     }
 
-    @Test(expected = RuntimeException.class)
+    @Test
     public void shouldNotBookAppointmentWhenAppointmentStartIsNotWithinProviderWorkingHours() {
-        LocalDateTime startOfNewAppointment = LocalDateTime.of(2019, 01, 01, 5, 59);
+        LocalDateTime startOfNewAppointment = LocalDateTime.of(2019, 1, 1, 5, 59);
 
-        when(workService.isWorkForCustomer(workId, customerId)).thenReturn(true);
-        when(workService.getWorkById(workId)).thenReturn(work);
-        when(userService.getProviderById(providerId)).thenReturn(provider);
+        when(workService.isWorkForCustomer(workId, customerId)).thenReturn(Mono.just(true));
+        when(workService.getWorkById(workId)).thenReturn(Mono.just(work));
+        when(userService.getProviderById(providerId)).thenReturn(Mono.just(provider));
+        when(appointmentRepository.findByProviderIdAndStartBetween(anyInt(), any(), any())).thenReturn(Flux.empty());
+        when(appointmentRepository.findByCustomerIdAndStartBetween(anyInt(), any(), any())).thenReturn(Flux.empty());
 
-        ArgumentCaptor<Appointment> argumentCaptor = ArgumentCaptor.forClass(Appointment.class);
-        appointmentService.createNewAppointment(workId, providerId, customerId, startOfNewAppointment);
-        verify(appointmentRepository, times(1)).save(argumentCaptor.capture());
+
+        StepVerifier.create(appointmentService.createNewAppointment(workId, providerId, customerId, startOfNewAppointment))
+                .expectError(RuntimeException.class)
+                .verify();
     }
 
-    @Test(expected = RuntimeException.class)
+    @Test
     public void shouldNotBookNewAppointmentWhenCollidingWithProviderAlreadyBookedAppointments() {
-        LocalDateTime startOfNewAppointment = LocalDateTime.of(2019, 01, 01, 6, 0);
+        LocalDateTime startOfNewAppointment = LocalDateTime.of(2019, 1, 1, 6, 0);
 
         Appointment existingAppointment = new Appointment();
-        LocalDateTime startOfExistingAppointment = LocalDateTime.of(2019, 01, 01, 6, 0);
-        LocalDateTime endOfExistingAppointment = LocalDateTime.of(2019, 01, 01, 7, 0);
+        LocalDateTime startOfExistingAppointment = LocalDateTime.of(2019, 1, 1, 6, 0);
+        LocalDateTime endOfExistingAppointment = LocalDateTime.of(2019, 1, 1, 7, 0);
         existingAppointment.setStart(startOfExistingAppointment);
         existingAppointment.setEnd(endOfExistingAppointment);
-        List<Appointment> providerBookedAppointments = new ArrayList<>();
-        providerBookedAppointments.add(existingAppointment);
 
-        when(workService.isWorkForCustomer(workId, customerId)).thenReturn(true);
-        when(appointmentRepository.findByProviderIdWithStartInPeroid(providerId, startOfNewAppointment.toLocalDate().atStartOfDay(), startOfNewAppointment.toLocalDate().atStartOfDay().plusDays(1))).thenReturn(providerBookedAppointments);
-        when(workService.getWorkById(workId)).thenReturn(work);
-        when(userService.getProviderById(providerId)).thenReturn(provider);
+        when(workService.isWorkForCustomer(workId, customerId)).thenReturn(Mono.just(true));
+        when(appointmentRepository.findByProviderIdAndStartBetween(providerId, startOfNewAppointment.toLocalDate().atStartOfDay(), startOfNewAppointment.toLocalDate().atStartOfDay().plusDays(1))).thenReturn(Flux.just(existingAppointment));
+        when(workService.getWorkById(workId)).thenReturn(Mono.just(work));
+        when(userService.getProviderById(providerId)).thenReturn(Mono.just(provider));
+        when(appointmentRepository.findByCustomerIdAndStartBetween(anyInt(), any(), any())).thenReturn(Flux.empty());
 
-        ArgumentCaptor<Appointment> argumentCaptor = ArgumentCaptor.forClass(Appointment.class);
-        appointmentService.createNewAppointment(workId, providerId, customerId, startOfNewAppointment);
-
-        verify(appointmentRepository, times(1)).save(argumentCaptor.capture());
+        StepVerifier.create(appointmentService.createNewAppointment(workId, providerId, customerId, startOfNewAppointment))
+                .expectError(RuntimeException.class)
+                .verify();
     }
 
-    @Test(expected = RuntimeException.class)
+    @Test
     public void shouldNotBookNewAppointmentWhenCollidingWithCustomerAlreadyBookedAppointments() {
-        LocalDateTime startOfNewAppointment = LocalDateTime.of(2019, 01, 01, 6, 0);
+        LocalDateTime startOfNewAppointment = LocalDateTime.of(2019, 1, 1, 6, 0);
 
         Appointment existingAppointment = new Appointment();
-        LocalDateTime startOfExistingAppointment = LocalDateTime.of(2019, 01, 01, 6, 0);
-        LocalDateTime endOfExistingAppointment = LocalDateTime.of(2019, 01, 01, 7, 0);
+        LocalDateTime startOfExistingAppointment = LocalDateTime.of(2019, 1, 1, 6, 0);
+        LocalDateTime endOfExistingAppointment = LocalDateTime.of(2019, 1, 1, 7, 0);
         existingAppointment.setStart(startOfExistingAppointment);
         existingAppointment.setEnd(endOfExistingAppointment);
-        List<Appointment> customerBookedAppointments = new ArrayList<>();
-        customerBookedAppointments.add(existingAppointment);
 
-        when(workService.isWorkForCustomer(workId, customerId)).thenReturn(true);
-        when(appointmentRepository.findByCustomerIdWithStartInPeroid(customerId, startOfNewAppointment.toLocalDate().atStartOfDay(), startOfNewAppointment.toLocalDate().atStartOfDay().plusDays(1))).thenReturn(customerBookedAppointments);
-        when(workService.getWorkById(workId)).thenReturn(work);
-        when(userService.getProviderById(providerId)).thenReturn(provider);
+        when(workService.isWorkForCustomer(workId, customerId)).thenReturn(Mono.just(true));
+        when(appointmentRepository.findByCustomerIdAndStartBetween(customerId, startOfNewAppointment.toLocalDate().atStartOfDay(), startOfNewAppointment.toLocalDate().atStartOfDay().plusDays(1))).thenReturn(Flux.just(existingAppointment));
+        when(workService.getWorkById(workId)).thenReturn(Mono.just(work));
+        when(userService.getProviderById(providerId)).thenReturn(Mono.just(provider));
+        when(appointmentRepository.findByProviderIdAndStartBetween(anyInt(), any(), any())).thenReturn(Flux.empty());
 
-        ArgumentCaptor<Appointment> argumentCaptor = ArgumentCaptor.forClass(Appointment.class);
-        appointmentService.createNewAppointment(workId, providerId, customerId, startOfNewAppointment);
-
-        verify(appointmentRepository, times(1)).save(argumentCaptor.capture());
+        StepVerifier.create(appointmentService.createNewAppointment(workId, providerId, customerId, startOfNewAppointment))
+                .expectError(RuntimeException.class)
+                .verify();
     }
-
 
     @Test
     public void shouldFindAppointmentById() {
-        when(appointmentRepository.findById(1)).thenReturn(optionalAppointment);
-        assertEquals(optionalAppointment.get().getId(), appointmentService.getAppointmentByIdWithAuthorization(1).getId());
+        when(appointmentRepository.findById(1)).thenReturn(Mono.just(appointment));
+
+        StepVerifier.create(appointmentService.getAppointmentByIdWithAuthorization(1))
+                .assertNext(found -> assertEquals(appointment.getId(), found.getId()))
+                .verifyComplete();
+
         verify(appointmentRepository, times(1)).findById(1);
     }
 
     @Test
     public void shouldFindAllAppointments() {
-        when(appointmentRepository.findAll()).thenReturn(appointments);
-        assertEquals(appointments, appointmentService.getAllAppointments());
+        when(appointmentRepository.findAll()).thenReturn(Flux.fromIterable(appointments));
+
+        StepVerifier.create(appointmentService.getAllAppointments())
+                .expectNextSequence(appointments)
+                .verifyComplete();
+
         verify(appointmentRepository).findAll();
     }
 
     @Test
     public void shouldDeleteAppointmentById() {
-        appointmentService.deleteAppointmentById(1);
+        when(appointmentRepository.deleteById(1)).thenReturn(Mono.empty());
+
+        StepVerifier.create(appointmentService.deleteAppointmentById(1))
+                .verifyComplete();
+
         verify(appointmentRepository).deleteById(1);
     }
-
-
 }

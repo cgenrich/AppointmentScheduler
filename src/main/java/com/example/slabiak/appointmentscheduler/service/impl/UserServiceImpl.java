@@ -21,10 +21,10 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
-import java.util.Collection;
 import java.util.HashSet;
-import java.util.List;
 
 @Service
 public class UserServiceImpl implements UserService {
@@ -48,175 +48,185 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public boolean userExists(String userName) {
-        return userRepository.findByUserName(userName).isPresent();
+    public Mono<Boolean> userExists(String userName) {
+        return userRepository.findByUserName(userName).hasElement();
     }
 
     @Override
     @PreAuthorize("#userId == principal.id")
-    public User getUserById(int userId) {
+    public Mono<User> getUserById(int userId) {
         return userRepository.findById(userId)
-                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
+                .switchIfEmpty(Mono.error(new UsernameNotFoundException("User not found")));
     }
 
     @Override
     @PreAuthorize("#customerId == principal.id or hasRole('ADMIN')")
-    public Customer getCustomerById(int customerId) {
-        return customerRepository.getOne(customerId);
+    public Mono<Customer> getCustomerById(int customerId) {
+        return customerRepository.findById(customerId)
+                .switchIfEmpty(Mono.error(new UsernameNotFoundException("Customer not found")));
     }
 
     @Override
-    public Provider getProviderById(int providerId) {
+    public Mono<Provider> getProviderById(int providerId) {
         return providerRepository.findById(providerId)
-                .orElseThrow(() -> new UsernameNotFoundException("User not found!"));
+                .switchIfEmpty(Mono.error(new UsernameNotFoundException("Provider not found!")));
     }
 
     @Override
     @PreAuthorize("#retailCustomerId == principal.id or hasRole('ADMIN')")
-    public RetailCustomer getRetailCustomerById(int retailCustomerId) {
+    public Mono<RetailCustomer> getRetailCustomerById(int retailCustomerId) {
         return retailCustomerRepository.findById(retailCustomerId)
-                .orElseThrow(() -> new UsernameNotFoundException("User not found!"));
-
+                .switchIfEmpty(Mono.error(new UsernameNotFoundException("Retail customer not found!")));
     }
 
     @Override
     @PreAuthorize("#corporateCustomerId == principal.id or hasRole('ADMIN')")
-    public CorporateCustomer getCorporateCustomerById(int corporateCustomerId) {
+    public Mono<CorporateCustomer> getCorporateCustomerById(int corporateCustomerId) {
         return corporateCustomerRepository.findById(corporateCustomerId)
-                .orElseThrow(() -> new UsernameNotFoundException("User not found!"));
+                .switchIfEmpty(Mono.error(new UsernameNotFoundException("Corporate customer not found!")));
     }
 
     @Override
     @PreAuthorize("hasRole('ADMIN')")
-    public List<Provider> getAllProviders() {
+    public Flux<Provider> getAllProviders() {
         return providerRepository.findAll();
     }
 
     @Override
-    public List<Customer> getAllCustomers() {
+    public Flux<Customer> getAllCustomers() {
         return customerRepository.findAll();
     }
 
     @Override
-    public List<RetailCustomer> getAllRetailCustomers() {
+    public Flux<RetailCustomer> getAllRetailCustomers() {
         return retailCustomerRepository.findAll();
     }
 
 
     @Override
-    public User getUserByUsername(String userName) {
+    public Mono<User> getUserByUsername(String userName) {
         return userRepository.findByUserName(userName)
-                .orElseThrow(() -> new UsernameNotFoundException("User not found!"));
+                .switchIfEmpty(Mono.error(new UsernameNotFoundException("User not found!")));
     }
 
     @Override
-    public List<User> getUsersByRoleName(String roleName) {
+    public Flux<User> getUsersByRoleName(String roleName) {
         return userRepository.findByRoleName(roleName);
     }
 
     @Override
-    public List<User> getAllUsers() {
+    public Flux<User> getAllUsers() {
         return userRepository.findAll();
     }
 
     @Override
     @PreAuthorize("hasRole('ADMIN')")
-    public void deleteUserById(int userId) {
-        userRepository.deleteById(userId);
+    public Mono<Void> deleteUserById(int userId) {
+        return userRepository.deleteById(userId);
     }
 
     @Override
-    public List<Provider> getProvidersWithRetailWorks() {
+    public Flux<Provider> getProvidersWithRetailWorks() {
         return providerRepository.findAllWithRetailWorks();
     }
 
     @Override
-    public List<Provider> getProvidersWithCorporateWorks() {
+    public Flux<Provider> getProvidersWithCorporateWorks() {
         return providerRepository.findAllWithCorporateWorks();
     }
 
     @Override
-    public List<Provider> getProvidersByWork(Work work) {
-        return providerRepository.findByWorks(work);
+    public Flux<Provider> getProvidersByWork(Work work) {
+        return providerRepository.findByWorkId(work.getId());
     }
 
     @Override
     @PreAuthorize("#passwordChangeForm.id == principal.id")
-    public void updateUserPassword(ChangePasswordForm passwordChangeForm) {
-        User user = userRepository.getOne(passwordChangeForm.getId());
-        user.setPassword(passwordEncoder.encode(passwordChangeForm.getPassword()));
-        userRepository.save(user);
+    public Mono<Void> updateUserPassword(ChangePasswordForm passwordChangeForm) {
+        return userRepository.findById(passwordChangeForm.getId())
+                .flatMap(user -> {
+                    user.setPassword(passwordEncoder.encode(passwordChangeForm.getPassword()));
+                    return userRepository.save(user);
+                }).then();
     }
 
     @Override
     @PreAuthorize("#updateData.id == principal.id or hasRole('ADMIN')")
-    public void updateProviderProfile(UserForm updateData) {
-        Provider provider = providerRepository.getOne(updateData.getId());
-        provider.update(updateData);
-        providerRepository.save(provider);
+    public Mono<Void> updateProviderProfile(UserForm updateData) {
+        return providerRepository.findById(updateData.getId())
+                .flatMap(provider -> {
+                    provider.update(updateData);
+                    return providerRepository.save(provider);
+                }).then();
     }
 
     @Override
     @PreAuthorize("#updateData.id == principal.id or hasRole('ADMIN')")
-    public void updateRetailCustomerProfile(UserForm updateData) {
-        RetailCustomer retailCustomer = retailCustomerRepository.getOne(updateData.getId());
-        retailCustomer.update(updateData);
-        retailCustomerRepository.save(retailCustomer);
-
+    public Mono<Void> updateRetailCustomerProfile(UserForm updateData) {
+        return retailCustomerRepository.findById(updateData.getId())
+                .flatMap(retailCustomer -> {
+                    retailCustomer.update(updateData);
+                    return retailCustomerRepository.save(retailCustomer);
+                }).then();
     }
 
     @Override
     @PreAuthorize("#updateData.id == principal.id or hasRole('ADMIN')")
-    public void updateCorporateCustomerProfile(UserForm updateData) {
-        CorporateCustomer corporateCustomer = corporateCustomerRepository.getOne(updateData.getId());
-        corporateCustomer.update(updateData);
-        corporateCustomerRepository.save(corporateCustomer);
-
+    public Mono<Void> updateCorporateCustomerProfile(UserForm updateData) {
+        return corporateCustomerRepository.findById(updateData.getId())
+                .flatMap(corporateCustomer -> {
+                    corporateCustomer.update(updateData);
+                    return corporateCustomerRepository.save(corporateCustomer);
+                }).then();
     }
 
     @Override
-    public void saveNewRetailCustomer(UserForm userForm) {
-        RetailCustomer retailCustomer = new RetailCustomer(userForm, passwordEncoder.encode(userForm.getPassword()), getRolesForRetailCustomer());
-        retailCustomerRepository.save(retailCustomer);
+    public Mono<Void> saveNewRetailCustomer(UserForm userForm) {
+        return getRolesForRetailCustomer().collectList()
+                .flatMap(roles -> {
+                    RetailCustomer retailCustomer = new RetailCustomer(userForm, passwordEncoder.encode(userForm.getPassword()), new HashSet<>(roles));
+                    return retailCustomerRepository.save(retailCustomer);
+                }).then();
     }
 
     @Override
-    public void saveNewCorporateCustomer(UserForm userForm) {
-        CorporateCustomer corporateCustomer = new CorporateCustomer(userForm, passwordEncoder.encode(userForm.getPassword()), getRoleForCorporateCustomers());
-        corporateCustomerRepository.save(corporateCustomer);
+    public Mono<Void> saveNewCorporateCustomer(UserForm userForm) {
+        return getRoleForCorporateCustomers().collectList()
+                .flatMap(roles -> {
+                    CorporateCustomer corporateCustomer = new CorporateCustomer(userForm, passwordEncoder.encode(userForm.getPassword()), new HashSet<>(roles));
+                    return corporateCustomerRepository.save(corporateCustomer);
+                }).then();
     }
 
     @Override
-    public void saveNewProvider(UserForm userForm) {
-        WorkingPlan workingPlan = WorkingPlan.generateDefaultWorkingPlan();
-        Provider provider = new Provider(userForm, passwordEncoder.encode(userForm.getPassword()), getRolesForProvider(), workingPlan);
-        providerRepository.save(provider);
+    public Mono<Void> saveNewProvider(UserForm userForm) {
+        return getRolesForProvider().collectList()
+                .map(roles -> {
+                    WorkingPlan workingPlan = WorkingPlan.generateDefaultWorkingPlan();
+                    return new Provider(userForm, passwordEncoder.encode(userForm.getPassword()), new HashSet<>(roles), workingPlan);
+                })
+                .flatMap(providerRepository::save)
+                .then();
     }
 
     @Override
-    public Collection<Role> getRolesForRetailCustomer() {
-        HashSet<Role> roles = new HashSet();
-        roles.add(roleRepository.findByName("ROLE_CUSTOMER_RETAIL"));
-        roles.add(roleRepository.findByName("ROLE_CUSTOMER"));
-        return roles;
-    }
-
-
-    @Override
-    public Collection<Role> getRoleForCorporateCustomers() {
-        HashSet<Role> roles = new HashSet();
-        roles.add(roleRepository.findByName("ROLE_CUSTOMER_CORPORATE"));
-        roles.add(roleRepository.findByName("ROLE_CUSTOMER"));
-        return roles;
+    public Flux<Role> getRolesForRetailCustomer() {
+        return Flux.concat(
+                roleRepository.findByName("ROLE_CUSTOMER_RETAIL"),
+                roleRepository.findByName("ROLE_CUSTOMER")
+        );
     }
 
     @Override
-    public Collection<Role> getRolesForProvider() {
-        HashSet<Role> roles = new HashSet();
-        roles.add(roleRepository.findByName("ROLE_PROVIDER"));
-        return roles;
+    public Flux<Role> getRoleForCorporateCustomers() {
+        return Flux.concat(
+                roleRepository.findByName("ROLE_CUSTOMER_CORPORATE"),
+                roleRepository.findByName("ROLE_CUSTOMER")
+        );
     }
 
-
+    @Override
+    public Flux<Role> getRolesForProvider() {
+        return roleRepository.findByName("ROLE_PROVIDER").flux();
+    }
 }
-

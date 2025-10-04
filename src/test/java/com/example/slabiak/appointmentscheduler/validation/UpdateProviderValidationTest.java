@@ -3,25 +3,24 @@ package com.example.slabiak.appointmentscheduler.validation;
 import com.example.slabiak.appointmentscheduler.model.UserForm;
 import com.example.slabiak.appointmentscheduler.validation.groups.UpdateProvider;
 import com.example.slabiak.appointmentscheduler.validation.groups.UpdateUser;
-import org.junit.Before;
-import org.junit.Test;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import jakarta.validation.ValidatorFactory;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import javax.validation.ConstraintViolation;
-import javax.validation.Validation;
-import javax.validation.Validator;
-import javax.validation.ValidatorFactory;
 import java.util.Set;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 public class UpdateProviderValidationTest {
 
-    private ValidatorFactory factory;
     private Validator validator;
 
-    @Before
-    public void stup() {
-        factory = Validation.buildDefaultValidatorFactory();
+    @BeforeEach
+    public void setup() {
+        ValidatorFactory factory = Validation.buildDefaultValidatorFactory();
         validator = factory.getValidator();
     }
 
@@ -29,6 +28,6 @@ public class UpdateProviderValidationTest {
     public void shouldHave9ViolationsForEmptyFormWhenUpdateProvider() {
         UserForm form = new UserForm();
         Set<ConstraintViolation<UserForm>> violations = validator.validate(form, UpdateUser.class, UpdateProvider.class);
-        assertEquals(violations.size(), 9);
+        assertEquals(9, violations.size());
     }
 }

@@ -6,18 +6,20 @@ import com.example.slabiak.appointmentscheduler.entity.ExchangeRequest;
 import com.example.slabiak.appointmentscheduler.entity.Invoice;
 import com.example.slabiak.appointmentscheduler.entity.user.User;
 import com.example.slabiak.appointmentscheduler.service.EmailService;
+import com.example.slabiak.appointmentscheduler.service.JwtTokenService;
 import com.example.slabiak.appointmentscheduler.util.PdfGeneratorUtil;
+import jakarta.mail.MessagingException;
+import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.context.Context;
-import org.thymeleaf.spring5.SpringTemplateEngine;
+import org.thymeleaf.spring6.ISpringTemplateEngine;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
-import javax.mail.MessagingException;
-import javax.mail.internet.MimeMessage;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 
@@ -26,147 +28,136 @@ import java.nio.charset.StandardCharsets;
 public class EmailServiceImpl implements EmailService {
 
     private final JavaMailSender javaMailSender;
-    private final SpringTemplateEngine templateEngine;
-    private final JwtTokenServiceImpl jwtTokenService;
-    private final PdfGeneratorUtil pdfGenaratorUtil;
+    private final ISpringTemplateEngine templateEngine;
+    private final JwtTokenService jwtTokenService;
+    private final PdfGeneratorUtil pdfGeneratorUtil;
     private final String baseUrl;
 
-    public EmailServiceImpl(JavaMailSender javaMailSender, SpringTemplateEngine templateEngine, JwtTokenServiceImpl jwtTokenService, PdfGeneratorUtil pdfGenaratorUtil, @Value("${base.url}") String baseUrl) {
+    public EmailServiceImpl(JavaMailSender javaMailSender, ISpringTemplateEngine templateEngine, JwtTokenServiceImpl jwtTokenService, PdfGeneratorUtil pdfGeneratorUtil, @Value("${base.url}") String baseUrl) {
         this.javaMailSender = javaMailSender;
         this.templateEngine = templateEngine;
         this.jwtTokenService = jwtTokenService;
-        this.pdfGenaratorUtil = pdfGenaratorUtil;
+        this.pdfGeneratorUtil = pdfGeneratorUtil;
         this.baseUrl = baseUrl;
     }
 
-    @Async
     @Override
-    public void sendEmail(String to, String subject, String templateName, Context templateContext, File attachment) {
-        try {
-            MimeMessage message = javaMailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message,
-                    MimeMessageHelper.MULTIPART_MODE_MIXED_RELATED,
-                    StandardCharsets.UTF_8.name());
+    public Mono<Void> sendEmail(String to, String subject, String templateName, Context templateContext, File attachment) {
+        return Mono.fromRunnable(() -> {
+            try {
+                MimeMessage message = javaMailSender.createMimeMessage();
+                MimeMessageHelper helper = new MimeMessageHelper(message,
+                        MimeMessageHelper.MULTIPART_MODE_MIXED_RELATED,
+                        StandardCharsets.UTF_8.name());
 
-            String html = templateEngine.process("email/" + templateName, templateContext);
+                String html = templateEngine.process("email/" + templateName, templateContext);
 
-            helper.setTo(to);
-            helper.setFrom("appointmentscheduler@gmail.com");
-            helper.setSubject(subject);
-            helper.setText(html, true);
+                helper.setTo(to);
+                helper.setFrom("appointmentscheduler@gmail.com");
+                helper.setSubject(subject);
+                helper.setText(html, true);
 
-            if (attachment != null) {
-                helper.addAttachment("invoice", attachment);
+                if (attachment != null) {
+                    helper.addAttachment("invoice", attachment);
+                }
+
+                javaMailSender.send(message);
+
+            } catch (MessagingException e) {
+                log.error("Error while sending email", e);
             }
-
-            javaMailSender.send(message);
-
-        } catch (MessagingException e) {
-            log.error("Error while adding attachment to email, error is {}", e.getLocalizedMessage());
-        }
-
+        }).subscribeOn(Schedulers.boundedElastic()).then();
     }
 
-    @Async
     @Override
-    public void sendAppointmentFinishedNotification(Appointment appointment) {
+    public Mono<Void> sendAppointmentFinishedNotification(Appointment appointment) {
         Context context = new Context();
         context.setVariable("appointment", appointment);
         context.setVariable("url", baseUrl + "/appointments/reject?token=" + jwtTokenService.generateAppointmentRejectionToken(appointment));
-        sendEmail(appointment.getCustomer().getEmail(), "Finished appointment summary", "appointmentFinished", context, null);
+        return sendEmail(appointment.getCustomer().getEmail(), "Finished appointment summary", "appointmentFinished", context, null);
     }
 
-    @Async
     @Override
-    public void sendAppointmentRejectionRequestedNotification(Appointment appointment) {
+    public Mono<Void> sendAppointmentRejectionRequestedNotification(Appointment appointment) {
         Context context = new Context();
         context.setVariable("appointment", appointment);
         context.setVariable("url", baseUrl + "/appointments/acceptRejection?token=" + jwtTokenService.generateAcceptRejectionToken(appointment));
-        sendEmail(appointment.getProvider().getEmail(), "Rejection requested", "appointmentRejectionRequested", context, null);
+        return sendEmail(appointment.getProvider().getEmail(), "Rejection requested", "appointmentRejectionRequested", context, null);
     }
 
-    @Async
     @Override
-    public void sendNewAppointmentScheduledNotification(Appointment appointment) {
+    public Mono<Void> sendNewAppointmentScheduledNotification(Appointment appointment) {
         Context context = new Context();
         context.setVariable("appointment", appointment);
-        sendEmail(appointment.getProvider().getEmail(), "New appointment booked", "newAppointmentScheduled", context, null);
+        return sendEmail(appointment.getProvider().getEmail(), "New appointment booked", "newAppointmentScheduled", context, null);
     }
 
-    @Async
     @Override
-    public void sendAppointmentCanceledByCustomerNotification(Appointment appointment) {
+    public Mono<Void> sendAppointmentCanceledByCustomerNotification(Appointment appointment) {
         Context context = new Context();
         context.setVariable("appointment", appointment);
         context.setVariable("canceler", "customer");
-        sendEmail(appointment.getProvider().getEmail(), "Appointment canceled by Customer", "appointmentCanceled", context, null);
+        return sendEmail(appointment.getProvider().getEmail(), "Appointment canceled by Customer", "appointmentCanceled", context, null);
     }
 
-    @Async
     @Override
-    public void sendAppointmentCanceledByProviderNotification(Appointment appointment) {
+    public Mono<Void> sendAppointmentCanceledByProviderNotification(Appointment appointment) {
         Context context = new Context();
         context.setVariable("appointment", appointment);
         context.setVariable("canceler", "provider");
-        sendEmail(appointment.getCustomer().getEmail(), "Appointment canceled by Provider", "appointmentCanceled", context, null);
+        return sendEmail(appointment.getCustomer().getEmail(), "Appointment canceled by Provider", "appointmentCanceled", context, null);
     }
 
-    @Async
     @Override
-    public void sendInvoice(Invoice invoice) {
-        Context context = new Context();
-        context.setVariable("customer", invoice.getAppointments().get(0).getCustomer().getFirstName() + " " + invoice.getAppointments().get(0).getCustomer().getLastName());
-        try {
-            File invoicePdf = pdfGenaratorUtil.generatePdfFromInvoice(invoice);
-            sendEmail(invoice.getAppointments().get(0).getCustomer().getEmail(), "Appointment invoice", "appointmentInvoice", context, invoicePdf);
-        } catch (Exception e) {
-            log.error("Error while generating pdf, error is {}", e.getLocalizedMessage());
-        }
-
+    public Mono<Void> sendInvoice(Invoice invoice) {
+        return Mono.fromCallable(() -> {
+            Context context = new Context();
+            context.setVariable("customer", invoice.getAppointments().get(0).getCustomer().getFirstName() + " " + invoice.getAppointments().get(0).getCustomer().getLastName());
+            File invoicePdf = pdfGeneratorUtil.generatePdfFromInvoice(invoice);
+            return sendEmail(invoice.getAppointments().get(0).getCustomer().getEmail(), "Appointment invoice", "appointmentInvoice", context, invoicePdf);
+        }).flatMap(mono -> mono).subscribeOn(Schedulers.boundedElastic()).then();
     }
 
-    @Async
+
     @Override
-    public void sendAppointmentRejectionAcceptedNotification(Appointment appointment) {
+    public Mono<Void> sendAppointmentRejectionAcceptedNotification(Appointment appointment) {
         Context context = new Context();
         context.setVariable("appointment", appointment);
-        sendEmail(appointment.getCustomer().getEmail(), "Rejection request accepted", "appointmentRejectionAccepted", context, null);
+        return sendEmail(appointment.getCustomer().getEmail(), "Rejection request accepted", "appointmentRejectionAccepted", context, null);
     }
 
-    @Async
     @Override
-    public void sendNewChatMessageNotification(ChatMessage chatMessage) {
+    public Mono<Void> sendNewChatMessageNotification(ChatMessage chatMessage) {
         Context context = new Context();
-        User recipent = chatMessage.getAuthor() == chatMessage.getAppointment().getProvider() ? chatMessage.getAppointment().getCustomer() : chatMessage.getAppointment().getProvider();
+        User recipent = chatMessage.getAuthor().getId() == chatMessage.getAppointment().getProviderId() ? chatMessage.getAppointment().getCustomer() : chatMessage.getAppointment().getProvider();
         context.setVariable("recipent", recipent);
         context.setVariable("appointment", chatMessage.getAppointment());
         context.setVariable("url", baseUrl + "/appointments/" + chatMessage.getAppointment().getId());
-        sendEmail(recipent.getEmail(), "New chat message", "newChatMessage", context, null);
+        return sendEmail(recipent.getEmail(), "New chat message", "newChatMessage", context, null);
     }
 
-    @Async
     @Override
-    public void sendNewExchangeRequestedNotification(Appointment oldAppointment, Appointment newAppointment) {
+    public Mono<Void> sendNewExchangeRequestedNotification(Appointment oldAppointment, Appointment newAppointment) {
         Context context = new Context();
         context.setVariable("oldAppointment", oldAppointment);
         context.setVariable("newAppointment", newAppointment);
         context.setVariable("url", baseUrl + "/appointments/" + newAppointment.getId());
-        sendEmail(newAppointment.getCustomer().getEmail(), "New Appointment Exchange Request", "newExchangeRequest", context, null);
+        return sendEmail(newAppointment.getCustomer().getEmail(), "New Appointment Exchange Request", "newExchangeRequest", context, null);
     }
 
     @Override
-    public void sendExchangeRequestAcceptedNotification(ExchangeRequest exchangeRequest) {
+    public Mono<Void> sendExchangeRequestAcceptedNotification(ExchangeRequest exchangeRequest) {
         Context context = new Context();
         context.setVariable("exchangeRequest", exchangeRequest);
         context.setVariable("url", baseUrl + "/appointments/" + exchangeRequest.getRequested().getId());
-        sendEmail(exchangeRequest.getRequested().getCustomer().getEmail(), "Exchange request accepted", "exchangeRequestAccepted", context, null);
+        return sendEmail(exchangeRequest.getRequested().getCustomer().getEmail(), "Exchange request accepted", "exchangeRequestAccepted", context, null);
     }
 
     @Override
-    public void sendExchangeRequestRejectedNotification(ExchangeRequest exchangeRequest) {
+    public Mono<Void> sendExchangeRequestRejectedNotification(ExchangeRequest exchangeRequest) {
         Context context = new Context();
         context.setVariable("exchangeRequest", exchangeRequest);
         context.setVariable("url", baseUrl + "/appointments/" + exchangeRequest.getRequestor().getId());
-        sendEmail(exchangeRequest.getRequestor().getCustomer().getEmail(), "Exchange request rejected", "exchangeRequestRejected", context, null);
+        return sendEmail(exchangeRequest.getRequestor().getCustomer().getEmail(), "Exchange request rejected", "exchangeRequestRejected", context, null);
     }
 }

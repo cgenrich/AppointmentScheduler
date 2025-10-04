@@ -2,42 +2,42 @@ package com.example.slabiak.appointmentscheduler.service;
 
 import com.example.slabiak.appointmentscheduler.entity.*;
 import com.example.slabiak.appointmentscheduler.entity.user.User;
-
-import java.util.List;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 public interface NotificationService {
 
-    void newNotification(String title, String message, String url, User user);
+    Mono<Void> newNotification(String title, String message, String url, User user);
 
-    void markAsRead(int notificationId, int userId);
+    Mono<Void> markAsRead(int notificationId, int userId);
 
-    void markAllAsRead(int userId);
+    Mono<Void> markAllAsRead(int userId);
 
-    Notification getNotificationById(int notificationId);
+    Mono<Notification> getNotificationById(int notificationId);
 
-    List<Notification> getAll(int userId);
+    Flux<Notification> getAll(int userId);
 
-    List<Notification> getUnreadNotifications(int userId);
+    Flux<Notification> getUnreadNotifications(int userId);
 
-    void newAppointmentFinishedNotification(Appointment appointment, boolean sendEmail);
+    Mono<Void> newAppointmentFinishedNotification(Appointment appointment, boolean sendEmail);
 
-    void newAppointmentRejectionRequestedNotification(Appointment appointment, boolean sendEmail);
+    Mono<Void> newAppointmentRejectionRequestedNotification(Appointment appointment, boolean sendEmail);
 
-    void newNewAppointmentScheduledNotification(Appointment appointment, boolean sendEmail);
+    Mono<Void> newNewAppointmentScheduledNotification(Appointment appointment, boolean sendEmail);
 
-    void newAppointmentCanceledByCustomerNotification(Appointment appointment, boolean sendEmail);
+    Mono<Void> newAppointmentCanceledByCustomerNotification(Appointment appointment, boolean sendEmail);
 
-    void newAppointmentCanceledByProviderNotification(Appointment appointment, boolean sendEmail);
+    Mono<Void> newAppointmentCanceledByProviderNotification(Appointment appointment, boolean sendEmail);
 
-    void newAppointmentRejectionAcceptedNotification(Appointment appointment, boolean sendEmail);
+    Mono<Void> newAppointmentRejectionAcceptedNotification(Appointment appointment, boolean sendEmail);
 
-    void newChatMessageNotification(ChatMessage chatMessage, boolean sendEmail);
+    Mono<Void> newChatMessageNotification(ChatMessage chatMessage, boolean sendEmail);
 
-    void newInvoice(Invoice invoice, boolean sendEmail);
+    Mono<Void> newInvoice(Invoice invoice, boolean sendEmail);
 
-    void newExchangeRequestedNotification(Appointment oldAppointment, Appointment newAppointment, boolean sendEmail);
+    Mono<Void> newExchangeRequestedNotification(Appointment oldAppointment, Appointment newAppointment, boolean sendEmail);
 
-    void newExchangeAcceptedNotification(ExchangeRequest exchangeRequest, boolean sendEmail);
+    Mono<Void> newExchangeAcceptedNotification(ExchangeRequest exchangeRequest, boolean sendEmail);
 
-    void newExchangeRejectedNotification(ExchangeRequest exchangeRequest, boolean sendEmail);
+    Mono<Void> newExchangeRejectedNotification(ExchangeRequest exchangeRequest, boolean sendEmail);
 }

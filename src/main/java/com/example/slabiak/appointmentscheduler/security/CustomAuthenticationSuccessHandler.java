@@ -1,16 +1,18 @@
 package com.example.slabiak.appointmentscheduler.security;
 
 import com.example.slabiak.appointmentscheduler.service.AppointmentService;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
+import org.springframework.security.web.server.WebFilterExchange;
+import org.springframework.security.web.server.authentication.ServerAuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
-import java.io.IOException;
+import java.net.URI;
 
 @Component
-public class CustomAuthenticationSuccessHandler implements AuthenticationSuccessHandler {
+public class CustomAuthenticationSuccessHandler implements ServerAuthenticationSuccessHandler {
 
     private final AppointmentService appointmentService;
 
@@ -19,16 +21,21 @@ public class CustomAuthenticationSuccessHandler implements AuthenticationSuccess
     }
 
     @Override
-    public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response, Authentication authentication)
-            throws IOException {
+    public Mono<Void> onAuthenticationSuccess(WebFilterExchange webFilterExchange, Authentication authentication) {
         CustomUserDetails currentUser = (CustomUserDetails) authentication.getPrincipal();
+        ServerWebExchange exchange = webFilterExchange.getExchange();
 
+        Mono<Void> updateStatusMono;
         if (currentUser.hasRole("ROLE_ADMIN")) {
-            appointmentService.updateAllAppointmentsStatuses();
+            updateStatusMono = appointmentService.updateAllAppointmentsStatuses();
         } else {
-            appointmentService.updateUserAppointmentsStatuses(currentUser.getId());
+            updateStatusMono = appointmentService.updateUserAppointmentsStatuses(currentUser.getId());
         }
-        response.sendRedirect(request.getContextPath() + "/");
-    }
 
+        return updateStatusMono.then(Mono.defer(() -> {
+            exchange.getResponse().setStatusCode(HttpStatus.FOUND);
+            exchange.getResponse().getHeaders().setLocation(URI.create("/"));
+            return exchange.getResponse().setComplete();
+        }));
+    }
 }

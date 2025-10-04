@@ -2,14 +2,13 @@ package com.example.slabiak.appointmentscheduler.service.impl;
 
 import com.example.slabiak.appointmentscheduler.dao.WorkRepository;
 import com.example.slabiak.appointmentscheduler.entity.Work;
-import com.example.slabiak.appointmentscheduler.entity.user.customer.Customer;
 import com.example.slabiak.appointmentscheduler.exception.WorkNotFoundException;
 import com.example.slabiak.appointmentscheduler.service.UserService;
 import com.example.slabiak.appointmentscheduler.service.WorkService;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
-
-import java.util.List;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 @Service
 public class WorkServiceImpl implements WorkService {
@@ -24,72 +23,80 @@ public class WorkServiceImpl implements WorkService {
 
     @Override
     @PreAuthorize("hasRole('ADMIN')")
-    public void createNewWork(Work work) {
-        workRepository.save(work);
+    public Mono<Void> createNewWork(Work work) {
+        return workRepository.save(work).then();
     }
 
     @Override
     @PreAuthorize("hasRole('ADMIN')")
-    public void updateWork(Work workUpdateData) {
-        Work work = getWorkById(workUpdateData.getId());
-        work.setName(workUpdateData.getName());
-        work.setPrice(workUpdateData.getPrice());
-        work.setDuration(workUpdateData.getDuration());
-        work.setDescription(workUpdateData.getDescription());
-        work.setEditable(workUpdateData.getEditable());
-        work.setTargetCustomer(workUpdateData.getTargetCustomer());
-        workRepository.save(work);
+    public Mono<Void> updateWork(Work workUpdateData) {
+        return getWorkById(workUpdateData.getId())
+                .flatMap(work -> {
+                    work.setName(workUpdateData.getName());
+                    work.setPrice(workUpdateData.getPrice());
+                    work.setDuration(workUpdateData.getDuration());
+                    work.setDescription(workUpdateData.getDescription());
+                    work.setEditable(workUpdateData.getEditable());
+                    work.setTargetCustomer(workUpdateData.getTargetCustomer());
+                    return workRepository.save(work);
+                }).then();
     }
 
     @Override
-    public Work getWorkById(int workId) {
-        return workRepository.findById(workId).orElseThrow(WorkNotFoundException::new);
+    public Mono<Work> getWorkById(int workId) {
+        return workRepository.findById(workId)
+                .switchIfEmpty(Mono.error(new WorkNotFoundException()));
     }
 
     @Override
-    public List<Work> getAllWorks() {
+    public Flux<Work> getAllWorks() {
         return workRepository.findAll();
     }
 
     @Override
     @PreAuthorize("hasRole('ADMIN')")
-    public void deleteWorkById(int workId) {
-        workRepository.deleteById(workId);
+    public Mono<Void> deleteWorkById(int workId) {
+        return workRepository.deleteById(workId);
     }
 
     @Override
-    public boolean isWorkForCustomer(int workId, int customerId) {
-        Customer customer = userService.getCustomerById(customerId);
-        Work work = getWorkById(workId);
-        if (customer.hasRole("ROLE_CUSTOMER_RETAIL") && !work.getTargetCustomer().equals("retail")) {
-            return false;
-        } else return !customer.hasRole("ROLE_CUSTOMER_CORPORATE") || work.getTargetCustomer().equals("corporate");
+    public Mono<Boolean> isWorkForCustomer(int workId, int customerId) {
+        return Mono.zip(
+                userService.getCustomerById(customerId),
+                getWorkById(workId)
+        ).map(tuple -> {
+            com.example.slabiak.appointmentscheduler.entity.user.customer.Customer customer = tuple.getT1();
+            Work work = tuple.getT2();
+            if (customer.hasRole("ROLE_CUSTOMER_RETAIL") && !work.getTargetCustomer().equals("retail")) {
+                return false;
+            } else {
+                return !customer.hasRole("ROLE_CUSTOMER_CORPORATE") || work.getTargetCustomer().equals("corporate");
+            }
+        });
     }
 
     @Override
-    public List<Work> getWorksByProviderId(int providerId) {
+    public Flux<Work> getWorksByProviderId(int providerId) {
         return workRepository.findByProviderId(providerId);
     }
 
     @Override
-    public List<Work> getRetailCustomerWorks() {
+    public Flux<Work> getRetailCustomerWorks() {
         return workRepository.findByTargetCustomer("retail");
     }
 
     @Override
-    public List<Work> getCorporateCustomerWorks() {
+    public Flux<Work> getCorporateCustomerWorks() {
         return workRepository.findByTargetCustomer("corporate");
     }
 
     @Override
-    public List<Work> getWorksForRetailCustomerByProviderId(int providerId) {
+    public Flux<Work> getWorksForRetailCustomerByProviderId(int providerId) {
         return workRepository.findByTargetCustomerAndProviderId("retail", providerId);
     }
 
     @Override
-    public List<Work> getWorksForCorporateCustomerByProviderId(int providerId) {
+    public Flux<Work> getWorksForCorporateCustomerByProviderId(int providerId) {
         return workRepository.findByTargetCustomerAndProviderId("corporate", providerId);
     }
-
-
 }

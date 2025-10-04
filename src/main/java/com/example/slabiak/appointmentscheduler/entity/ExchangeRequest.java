@@ -1,32 +1,26 @@
 package com.example.slabiak.appointmentscheduler.entity;
 
-import javax.persistence.*;
+import org.springframework.data.annotation.Transient;
+import org.springframework.data.relational.core.mapping.Table;
 
-@Entity
-@Table(name = "exchanges")
+@Table("exchanges")
 public class ExchangeRequest extends BaseEntity {
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "exchange_status")
     private ExchangeStatus status;
-
-    @OneToOne
-    @JoinColumn(name = "id_appointment_requestor")
+    private int requestorId;
+    @Transient
     private Appointment requestor;
-
-    @OneToOne
-    @JoinColumn(name = "id_appointment_requested")
+    private int requestedId;
+    @Transient
     private Appointment requested;
 
-
     public ExchangeRequest() {
-
     }
 
-    public ExchangeRequest(Appointment requestor, Appointment requested, ExchangeStatus status) {
+    public ExchangeRequest(int requestorId, int requestedId, ExchangeStatus status) {
         this.status = status;
-        this.requestor = requestor;
-        this.requested = requested;
+        this.requestorId = requestorId;
+        this.requestedId = requestedId;
     }
 
     public ExchangeStatus getStatus() {
@@ -43,6 +37,9 @@ public class ExchangeRequest extends BaseEntity {
 
     public void setRequestor(Appointment requestor) {
         this.requestor = requestor;
+        if (requestor != null) {
+            this.requestorId = requestor.getId();
+        }
     }
 
     public Appointment getRequested() {
@@ -51,5 +48,24 @@ public class ExchangeRequest extends BaseEntity {
 
     public void setRequested(Appointment requested) {
         this.requested = requested;
+        if (requested != null) {
+            this.requestedId = requested.getId();
+        }
+    }
+
+    public int getRequestorId() {
+        return requestorId;
+    }
+
+    public void setRequestorId(int requestorId) {
+        this.requestorId = requestorId;
+    }
+
+    public int getRequestedId() {
+        return requestedId;
+    }
+
+    public void setRequestedId(int requestedId) {
+        this.requestedId = requestedId;
     }
 }

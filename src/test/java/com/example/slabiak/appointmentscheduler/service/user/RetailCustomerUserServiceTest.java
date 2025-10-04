@@ -6,27 +6,30 @@ import com.example.slabiak.appointmentscheduler.entity.user.Role;
 import com.example.slabiak.appointmentscheduler.entity.user.customer.RetailCustomer;
 import com.example.slabiak.appointmentscheduler.model.UserForm;
 import com.example.slabiak.appointmentscheduler.service.impl.UserServiceImpl;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.junit.MockitoJUnitRunner;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
 
 import java.util.Collection;
 import java.util.HashSet;
-import java.util.Optional;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
-@RunWith(MockitoJUnitRunner.class)
+@ExtendWith(MockitoExtension.class)
 public class RetailCustomerUserServiceTest {
 
     @Mock
-    private BCryptPasswordEncoder passwordEncoder;
+    private PasswordEncoder passwordEncoder;
 
     @Mock
     private RoleRepository roleRepository;
@@ -37,46 +40,29 @@ public class RetailCustomerUserServiceTest {
     @InjectMocks
     private UserServiceImpl userService;
 
-    UserForm retailUserForm;
-    RetailCustomer retailCustomer;
-    Optional<RetailCustomer> optionalRetailCustomer;
-
+    private UserForm retailUserForm;
     private int userId;
-    private String userName;
     private String password;
-    private String matchingPassword;
-    private String firstName;
-    private String lastName;
-    private String email;
-    private String mobile;
-    private String street;
-    private String postcode;
-    private String city;
-
-    String passwordEncoded;
-
+    private String passwordEncoded;
     private String roleNameCustomer;
     private String roleNameRetailCustomer;
     private Role roleCustomer;
     private Role roleRetailCustomer;
-    Collection<Role> retailCustomerRoles;
+    private Collection<Role> retailCustomerRoles;
 
-
-    @Before
+    @BeforeEach
     public void initObjects() {
-
         userId = 1;
-        userName = "username";
+        String userName = "username";
         password = "password";
-        matchingPassword = "password";
-        firstName = "firstname";
-        lastName = "lastname";
-        email = "email@example.com";
-        mobile = "123456789";
-        street = "street";
-        postcode = "12-345";
-        city = "city";
-
+        String matchingPassword = "password";
+        String firstName = "firstname";
+        String lastName = "lastname";
+        String email = "email@example.com";
+        String mobile = "123456789";
+        String street = "street";
+        String postcode = "12-345";
+        String city = "city";
         passwordEncoded = "xxxx";
 
         retailUserForm = new UserForm();
@@ -99,88 +85,101 @@ public class RetailCustomerUserServiceTest {
         retailCustomerRoles = new HashSet<>();
         retailCustomerRoles.add(roleCustomer);
         retailCustomerRoles.add(roleRetailCustomer);
-
-
     }
 
     @Test
     public void shouldSaveNewRetailCustomer() {
-        ArgumentCaptor<RetailCustomer> argumentCaptor = ArgumentCaptor.forClass(RetailCustomer.class);
-        userService.saveNewRetailCustomer(retailUserForm);
+        when(roleRepository.findByName(anyString())).thenReturn(Mono.just(new Role()));
+        when(retailCustomerRepository.save(any(RetailCustomer.class))).thenReturn(Mono.just(new RetailCustomer()));
 
-        verify(retailCustomerRepository, times(1)).save(argumentCaptor.capture());
+        StepVerifier.create(userService.saveNewRetailCustomer(retailUserForm))
+                .verifyComplete();
+
+        verify(retailCustomerRepository, times(1)).save(any(RetailCustomer.class));
     }
 
     @Test
     public void shouldEncodePasswordWhenForNewRetailCustomer() {
         when(passwordEncoder.encode(password)).thenReturn(passwordEncoded);
+        when(roleRepository.findByName(anyString())).thenReturn(Mono.just(new Role()));
+        when(retailCustomerRepository.save(any(RetailCustomer.class))).thenReturn(Mono.just(new RetailCustomer()));
 
         ArgumentCaptor<RetailCustomer> argumentCaptor = ArgumentCaptor.forClass(RetailCustomer.class);
-        userService.saveNewRetailCustomer(retailUserForm);
+        StepVerifier.create(userService.saveNewRetailCustomer(retailUserForm))
+                .verifyComplete();
 
-        verify(retailCustomerRepository, times(1)).save(argumentCaptor.capture());
-        assertEquals(argumentCaptor.getValue().getPassword(), passwordEncoded);
+        verify(retailCustomerRepository).save(argumentCaptor.capture());
+        assertEquals(passwordEncoded, argumentCaptor.getValue().getPassword());
     }
 
     @Test
     public void userFormDataShouldMatchRetailCustomerObject() {
+        when(roleRepository.findByName(anyString())).thenReturn(Mono.just(new Role()));
+        when(retailCustomerRepository.save(any(RetailCustomer.class))).thenReturn(Mono.just(new RetailCustomer()));
 
         ArgumentCaptor<RetailCustomer> argumentCaptor = ArgumentCaptor.forClass(RetailCustomer.class);
-        userService.saveNewRetailCustomer(retailUserForm);
+        StepVerifier.create(userService.saveNewRetailCustomer(retailUserForm))
+                .verifyComplete();
 
-        verify(retailCustomerRepository, times(1)).save(argumentCaptor.capture());
-        assertEquals(argumentCaptor.getValue().getUserName(), retailUserForm.getUserName());
-        assertEquals(argumentCaptor.getValue().getFirstName(), retailUserForm.getFirstName());
-        assertEquals(argumentCaptor.getValue().getLastName(), retailUserForm.getLastName());
-        assertEquals(argumentCaptor.getValue().getEmail(), retailUserForm.getEmail());
-        assertEquals(argumentCaptor.getValue().getMobile(), retailUserForm.getMobile());
-        assertEquals(argumentCaptor.getValue().getStreet(), retailUserForm.getStreet());
-        assertEquals(argumentCaptor.getValue().getCity(), retailUserForm.getCity());
-        assertEquals(argumentCaptor.getValue().getPostcode(), retailUserForm.getPostcode());
+        verify(retailCustomerRepository).save(argumentCaptor.capture());
+        assertEquals(retailUserForm.getUserName(), argumentCaptor.getValue().getUserName());
+        assertEquals(retailUserForm.getFirstName(), argumentCaptor.getValue().getFirstName());
+        assertEquals(retailUserForm.getLastName(), argumentCaptor.getValue().getLastName());
+        assertEquals(retailUserForm.getEmail(), argumentCaptor.getValue().getEmail());
+        assertEquals(retailUserForm.getMobile(), argumentCaptor.getValue().getMobile());
+        assertEquals(retailUserForm.getStreet(), argumentCaptor.getValue().getStreet());
+        assertEquals(retailUserForm.getCity(), argumentCaptor.getValue().getCity());
+        assertEquals(retailUserForm.getPostcode(), argumentCaptor.getValue().getPostcode());
     }
 
     @Test
     public void shouldAssignTwoRolesForRetailCustomer() {
-        doReturn(roleRetailCustomer).when(roleRepository).findByName(roleNameRetailCustomer);
-        doReturn(roleCustomer).when(roleRepository).findByName(roleNameCustomer);
+        when(roleRepository.findByName(roleNameRetailCustomer)).thenReturn(Mono.just(roleRetailCustomer));
+        when(roleRepository.findByName(roleNameCustomer)).thenReturn(Mono.just(roleCustomer));
+        when(retailCustomerRepository.save(any(RetailCustomer.class))).thenReturn(Mono.just(new RetailCustomer()));
 
         ArgumentCaptor<RetailCustomer> argumentCaptor = ArgumentCaptor.forClass(RetailCustomer.class);
-        userService.saveNewRetailCustomer(retailUserForm);
+        StepVerifier.create(userService.saveNewRetailCustomer(retailUserForm))
+                .verifyComplete();
 
-        verify(retailCustomerRepository, times(1)).save(argumentCaptor.capture());
-        assertEquals(argumentCaptor.getValue().getRoles().size(), 2);
+        verify(retailCustomerRepository).save(argumentCaptor.capture());
+        assertEquals(2, argumentCaptor.getValue().getRoles().size());
     }
 
     @Test
     public void shouldAssignCorrectRolesForRetailCustomer() {
-        doReturn(roleRetailCustomer).when(roleRepository).findByName(roleNameRetailCustomer);
-        doReturn(roleCustomer).when(roleRepository).findByName(roleNameCustomer);
+        when(roleRepository.findByName(roleNameRetailCustomer)).thenReturn(Mono.just(roleRetailCustomer));
+        when(roleRepository.findByName(roleNameCustomer)).thenReturn(Mono.just(roleCustomer));
+        when(retailCustomerRepository.save(any(RetailCustomer.class))).thenReturn(Mono.just(new RetailCustomer()));
 
         ArgumentCaptor<RetailCustomer> argumentCaptor = ArgumentCaptor.forClass(RetailCustomer.class);
-        userService.saveNewRetailCustomer(retailUserForm);
+        StepVerifier.create(userService.saveNewRetailCustomer(retailUserForm))
+                .verifyComplete();
 
-        verify(retailCustomerRepository, times(1)).save(argumentCaptor.capture());
-        assertEquals(argumentCaptor.getValue().hasRole(roleNameRetailCustomer), true);
-        assertEquals(argumentCaptor.getValue().hasRole(roleNameCustomer), true);
+        verify(retailCustomerRepository).save(argumentCaptor.capture());
+        assertTrue(argumentCaptor.getValue().hasRole(roleNameRetailCustomer));
+        assertTrue(argumentCaptor.getValue().hasRole(roleNameCustomer));
     }
 
     @Test
     public void shouldUpdateRetailCustomerProfileData() {
         RetailCustomer customerToBeUpdated = new RetailCustomer();
         customerToBeUpdated.setId(userId);
-
-        doReturn(customerToBeUpdated).when(retailCustomerRepository).getOne(userId);
+        when(retailCustomerRepository.findById(userId)).thenReturn(Mono.just(customerToBeUpdated));
+        when(retailCustomerRepository.save(any(RetailCustomer.class))).thenReturn(Mono.just(customerToBeUpdated));
 
         ArgumentCaptor<RetailCustomer> argumentCaptor = ArgumentCaptor.forClass(RetailCustomer.class);
-        userService.updateRetailCustomerProfile(retailUserForm);
-        verify(retailCustomerRepository, times(1)).save(argumentCaptor.capture());
-        assertEquals(argumentCaptor.getValue().getFirstName(), retailUserForm.getFirstName());
-        assertEquals(argumentCaptor.getValue().getLastName(), retailUserForm.getLastName());
-        assertEquals(argumentCaptor.getValue().getEmail(), retailUserForm.getEmail());
-        assertEquals(argumentCaptor.getValue().getMobile(), retailUserForm.getMobile());
-        assertEquals(argumentCaptor.getValue().getStreet(), retailUserForm.getStreet());
-        assertEquals(argumentCaptor.getValue().getCity(), retailUserForm.getCity());
-        assertEquals(argumentCaptor.getValue().getPostcode(), retailUserForm.getPostcode());
+        StepVerifier.create(userService.updateRetailCustomerProfile(retailUserForm))
+                .verifyComplete();
+
+        verify(retailCustomerRepository).save(argumentCaptor.capture());
+        assertEquals(retailUserForm.getFirstName(), argumentCaptor.getValue().getFirstName());
+        assertEquals(retailUserForm.getLastName(), argumentCaptor.getValue().getLastName());
+        assertEquals(retailUserForm.getEmail(), argumentCaptor.getValue().getEmail());
+        assertEquals(retailUserForm.getMobile(), argumentCaptor.getValue().getMobile());
+        assertEquals(retailUserForm.getStreet(), argumentCaptor.getValue().getStreet());
+        assertEquals(retailUserForm.getCity(), argumentCaptor.getValue().getCity());
+        assertEquals(retailUserForm.getPostcode(), argumentCaptor.getValue().getPostcode());
     }
 
     @Test
@@ -191,27 +190,29 @@ public class RetailCustomerUserServiceTest {
         customerToBeUpdated.setUserName(currentUsername);
         customerToBeUpdated.setPassword(currentPassword);
         customerToBeUpdated.setRoles(retailCustomerRoles);
-        doReturn(customerToBeUpdated).when(retailCustomerRepository).getOne(userId);
+        when(retailCustomerRepository.findById(userId)).thenReturn(Mono.just(customerToBeUpdated));
+        when(retailCustomerRepository.save(any(RetailCustomer.class))).thenReturn(Mono.just(customerToBeUpdated));
 
         ArgumentCaptor<RetailCustomer> argumentCaptor = ArgumentCaptor.forClass(RetailCustomer.class);
-        userService.updateRetailCustomerProfile(retailUserForm);
-        verify(retailCustomerRepository, times(1)).save(argumentCaptor.capture());
-        assertEquals(argumentCaptor.getValue().getUserName(), currentUsername);
-        assertEquals(argumentCaptor.getValue().getPassword(), currentPassword);
-        assertEquals(argumentCaptor.getValue().getRoles(), retailCustomerRoles);
+        StepVerifier.create(userService.updateRetailCustomerProfile(retailUserForm))
+                .verifyComplete();
+
+        verify(retailCustomerRepository).save(argumentCaptor.capture());
+        assertEquals(currentUsername, argumentCaptor.getValue().getUserName());
+        assertEquals(currentPassword, argumentCaptor.getValue().getPassword());
+        assertEquals(retailCustomerRoles, argumentCaptor.getValue().getRoles());
     }
 
     @Test
     public void shouldFindRetailCustomerById() {
-        retailCustomer = new RetailCustomer();
+        RetailCustomer retailCustomer = new RetailCustomer();
         retailCustomer.setId(userId);
-        retailCustomer.setUserName(userName);
-        optionalRetailCustomer = Optional.of(retailCustomer);
-        when(retailCustomerRepository.findById(userId)).thenReturn(optionalRetailCustomer);
-        assertEquals(optionalRetailCustomer.get(), userService.getRetailCustomerById(userId));
+        when(retailCustomerRepository.findById(userId)).thenReturn(Mono.just(retailCustomer));
+
+        StepVerifier.create(userService.getRetailCustomerById(userId))
+                .expectNext(retailCustomer)
+                .verifyComplete();
+
         verify(retailCustomerRepository, times(1)).findById(userId);
     }
-
 }
-
-

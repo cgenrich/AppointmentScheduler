@@ -4,71 +4,72 @@ import com.example.slabiak.appointmentscheduler.entity.Appointment;
 import com.example.slabiak.appointmentscheduler.entity.ChatMessage;
 import com.example.slabiak.appointmentscheduler.entity.Work;
 import com.example.slabiak.appointmentscheduler.model.TimePeroid;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.List;
 
 public interface AppointmentService {
-    void createNewAppointment(int workId, int providerId, int customerId, LocalDateTime start);
+    Mono<Void> createNewAppointment(int workId, int providerId, int customerId, LocalDateTime start);
 
-    void updateAppointment(Appointment appointment);
+    Mono<Void> updateAppointment(Appointment appointment);
 
-    void updateUserAppointmentsStatuses(int userId);
+    Mono<Void> updateUserAppointmentsStatuses(int userId);
 
-    void updateAllAppointmentsStatuses();
+    Mono<Void> updateAllAppointmentsStatuses();
 
-    void updateAppointmentsStatusesWithExpiredExchangeRequest();
+    Mono<Void> updateAppointmentsStatusesWithExpiredExchangeRequest();
 
-    void deleteAppointmentById(int appointmentId);
+    Mono<Void> deleteAppointmentById(int appointmentId);
 
-    Appointment getAppointmentByIdWithAuthorization(int id);
+    Mono<Appointment> getAppointmentByIdWithAuthorization(int id);
 
-    Appointment getAppointmentById(int id);
+    Mono<Appointment> getAppointmentById(int id);
 
-    List<Appointment> getAllAppointments();
+    Flux<Appointment> getAllAppointments();
 
-    List<Appointment> getAppointmentByCustomerId(int customerId);
+    Flux<Appointment> getAppointmentByCustomerId(int customerId);
 
-    List<Appointment> getAppointmentByProviderId(int providerId);
+    Flux<Appointment> getAppointmentByProviderId(int providerId);
 
-    List<Appointment> getAppointmentsByProviderAtDay(int providerId, LocalDate day);
+    Flux<Appointment> getAppointmentsByProviderAtDay(int providerId, LocalDate day);
 
-    List<Appointment> getAppointmentsByCustomerAtDay(int providerId, LocalDate day);
+    Flux<Appointment> getAppointmentsByCustomerAtDay(int providerId, LocalDate day);
 
-    List<Appointment> getConfirmedAppointmentsByCustomerId(int customerId);
+    Flux<Appointment> getConfirmedAppointmentsByCustomerId(int customerId);
 
-    List<Appointment> getCanceledAppointmentsByCustomerIdForCurrentMonth(int userId);
+    Flux<Appointment> getCanceledAppointmentsByCustomerIdForCurrentMonth(int userId);
 
-    List<TimePeroid> getAvailableHours(int providerId, int customerId, int workId, LocalDate date);
+    Flux<TimePeroid> getAvailableHours(int providerId, int customerId, int workId, LocalDate date);
 
-    List<TimePeroid> calculateAvailableHours(List<TimePeroid> availableTimePeroids, Work work);
+    Flux<TimePeroid> calculateAvailableHours(Flux<TimePeroid> availableTimePeroids, Work work);
 
-    List<TimePeroid> excludeAppointmentsFromTimePeroids(List<TimePeroid> peroids, List<Appointment> appointments);
+    Flux<TimePeroid> excludeAppointmentsFromTimePeroids(Flux<TimePeroid> peroids, Flux<Appointment> appointments);
 
-    String getCancelNotAllowedReason(int userId, int appointmentId);
+    Mono<String> getCancelNotAllowedReason(int userId, int appointmentId);
 
-    void cancelUserAppointmentById(int appointmentId, int userId);
+    Mono<Void> cancelUserAppointmentById(int appointmentId, int userId);
 
-    boolean isCustomerAllowedToRejectAppointment(int customerId, int appointmentId);
+    Mono<Boolean> isCustomerAllowedToRejectAppointment(int customerId, int appointmentId);
 
-    boolean requestAppointmentRejection(int appointmentId, int customerId);
+    Mono<Boolean> requestAppointmentRejection(int appointmentId, int customerId);
 
-    boolean requestAppointmentRejection(String token);
+    Mono<Boolean> requestAppointmentRejection(String token);
 
-    boolean isProviderAllowedToAcceptRejection(int providerId, int appointmentId);
+    Mono<Boolean> isProviderAllowedToAcceptRejection(int providerId, int appointmentId);
 
-    boolean acceptRejection(int appointmentId, int providerId);
+    Mono<Boolean> acceptRejection(int appointmentId, int providerId);
 
-    boolean acceptRejection(String token);
-
-
-    void addMessageToAppointmentChat(int appointmentId, int authorId, ChatMessage chatMessage);
-
-    int getNumberOfCanceledAppointmentsForUser(int userId);
-
-    int getNumberOfScheduledAppointmentsForUser(int userId);
+    Mono<Boolean> acceptRejection(String token);
 
 
-    boolean isAvailable(int workId, int providerId, int customerId, LocalDateTime start);
+    Mono<Void> addMessageToAppointmentChat(int appointmentId, int authorId, ChatMessage chatMessage);
+
+    Mono<Long> getNumberOfCanceledAppointmentsForUser(int userId);
+
+    Mono<Long> getNumberOfScheduledAppointmentsForUser(int userId);
+
+
+    Mono<Boolean> isAvailable(int workId, int providerId, int customerId, LocalDateTime start);
 }

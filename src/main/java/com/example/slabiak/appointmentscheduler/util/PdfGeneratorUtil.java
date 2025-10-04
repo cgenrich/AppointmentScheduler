@@ -5,7 +5,7 @@ import com.itextpdf.text.DocumentException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.thymeleaf.context.Context;
-import org.thymeleaf.spring5.SpringTemplateEngine;
+import org.thymeleaf.spring6.ISpringTemplateEngine;
 import org.xhtmlrenderer.pdf.ITextRenderer;
 
 import java.io.File;
@@ -17,10 +17,10 @@ import java.util.UUID;
 @Component
 public class PdfGeneratorUtil {
 
-    private final SpringTemplateEngine templateEngine;
+    private final ISpringTemplateEngine templateEngine;
     private final String baseUrl;
 
-    public PdfGeneratorUtil(SpringTemplateEngine templateEngine, @Value("${base.url}") String baseUrl) {
+    public PdfGeneratorUtil(ISpringTemplateEngine templateEngine, @Value("${base.url}") String baseUrl) {
         this.templateEngine = templateEngine;
         this.baseUrl = baseUrl;
     }

@@ -1,13 +1,11 @@
 package com.example.slabiak.appointmentscheduler.validation;
 
-import com.example.slabiak.appointmentscheduler.entity.user.User;
 import com.example.slabiak.appointmentscheduler.service.UserService;
+import jakarta.validation.ConstraintValidator;
+import jakarta.validation.ConstraintValidatorContext;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import javax.validation.ConstraintValidator;
-import javax.validation.ConstraintValidatorContext;
-
-public class UniqueUsernameValidator implements ConstraintValidator<UniqueUsername, Object> {
+public class UniqueUsernameValidator implements ConstraintValidator<UniqueUsername, String> {
 
     @Autowired
     private UserService userService;
@@ -17,9 +15,8 @@ public class UniqueUsernameValidator implements ConstraintValidator<UniqueUserna
     }
 
     @Override
-    public boolean isValid(final Object obj, final ConstraintValidatorContext context) {
-        String userName = (String) obj;
-        return !userService.userExists(userName);
+    public boolean isValid(final String userName, final ConstraintValidatorContext context) {
+        return !userService.userExists(userName).block();
     }
 
 }

@@ -1,29 +1,29 @@
 package com.example.slabiak.appointmentscheduler.service;
 
 import com.example.slabiak.appointmentscheduler.entity.Work;
-
-import java.util.List;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 public interface WorkService {
-    void createNewWork(Work work);
+    Mono<Void> createNewWork(Work work);
 
-    Work getWorkById(int workId);
+    Mono<Work> getWorkById(int workId);
 
-    List<Work> getAllWorks();
+    Flux<Work> getAllWorks();
 
-    List<Work> getWorksByProviderId(int providerId);
+    Flux<Work> getWorksByProviderId(int providerId);
 
-    List<Work> getRetailCustomerWorks();
+    Flux<Work> getRetailCustomerWorks();
 
-    List<Work> getCorporateCustomerWorks();
+    Flux<Work> getCorporateCustomerWorks();
 
-    List<Work> getWorksForRetailCustomerByProviderId(int providerId);
+    Flux<Work> getWorksForRetailCustomerByProviderId(int providerId);
 
-    List<Work> getWorksForCorporateCustomerByProviderId(int providerId);
+    Flux<Work> getWorksForCorporateCustomerByProviderId(int providerId);
 
-    void updateWork(Work work);
+    Mono<Void> updateWork(Work work);
 
-    void deleteWorkById(int workId);
+    Mono<Void> deleteWorkById(int workId);
 
-    boolean isWorkForCustomer(int workId, int customerId);
+    Mono<Boolean> isWorkForCustomer(int workId, int customerId);
 }

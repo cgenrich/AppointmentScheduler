@@ -1,16 +1,12 @@
 package com.example.slabiak.appointmentscheduler.entity.user;
 
 import com.example.slabiak.appointmentscheduler.entity.BaseEntity;
+import org.springframework.data.relational.core.mapping.Table;
 
-import javax.persistence.Column;
-import javax.persistence.Entity;
-import javax.persistence.Table;
 
-@Entity
 @Table(name = "roles")
 public class Role extends BaseEntity {
 
-    @Column(name = "name")
     private String name;
 
     public Role() {

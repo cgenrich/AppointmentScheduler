@@ -8,9 +8,11 @@ import com.example.slabiak.appointmentscheduler.service.NotificationService;
 import com.example.slabiak.appointmentscheduler.service.UserService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
+import java.time.Instant;
 import java.util.Date;
-import java.util.List;
 
 @Service
 public class NotificationServiceImpl implements NotificationService {
@@ -28,171 +30,185 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     @Override
-    public void newNotification(String title, String message, String url, User user) {
+    public Mono<Void> newNotification(String title, String message, String url, User user) {
         Notification notification = new Notification();
         notification.setTitle(title);
         notification.setUrl(url);
-        notification.setCreatedAt(new Date());
+        notification.setCreatedAt(Date.from(Instant.now()));
         notification.setMessage(message);
-        notification.setUser(user);
-        notificationRepository.save(notification);
+        notification.setUserId(user.getId());
+        return notificationRepository.save(notification).then();
     }
 
 
     @Override
-    public void markAsRead(int notificationId, int userId) {
-        Notification notification = notificationRepository.getOne(notificationId);
-        if (notification.getUser().getId() == userId) {
-            notification.setRead(true);
-            notificationRepository.save(notification);
-        } else {
-            throw new org.springframework.security.access.AccessDeniedException("Unauthorized");
-        }
+    public Mono<Void> markAsRead(int notificationId, int userId) {
+        return notificationRepository.findById(notificationId)
+                .flatMap(notification -> {
+                    if (notification.getUserId() == userId) {
+                        notification.setRead(true);
+                        return notificationRepository.save(notification).then();
+                    } else {
+                        return Mono.error(new org.springframework.security.access.AccessDeniedException("Unauthorized"));
+                    }
+                });
     }
 
     @Override
-    public void markAllAsRead(int userId) {
-        List<Notification> notifications = notificationRepository.getAllUnreadNotifications(userId);
-        for (Notification notification : notifications) {
-            notification.setRead(true);
-            notificationRepository.save(notification);
-        }
+    public Mono<Void> markAllAsRead(int userId) {
+        return notificationRepository.findByUserIdAndReadFalse(userId)
+                .flatMap(notification -> {
+                    notification.setRead(true);
+                    return notificationRepository.save(notification);
+                }).then();
     }
 
     @Override
-    public Notification getNotificationById(int notificationId) {
-        return notificationRepository.getOne(notificationId);
+    public Mono<Notification> getNotificationById(int notificationId) {
+        return notificationRepository.findById(notificationId);
     }
 
     @Override
-    public List<Notification> getAll(int userId) {
-        return userService.getUserById(userId).getNotifications();
+    public Flux<Notification> getAll(int userId) {
+        return userService.getUserById(userId)
+                .flatMapMany(user -> Flux.fromIterable(user.getNotifications()));
     }
 
     @Override
-    public List<Notification> getUnreadNotifications(int userId) {
-        return notificationRepository.getAllUnreadNotifications(userId);
+    public Flux<Notification> getUnreadNotifications(int userId) {
+        return notificationRepository.findByUserIdAndReadFalse(userId);
     }
 
     @Override
-    public void newAppointmentFinishedNotification(Appointment appointment, boolean sendEmail) {
+    public Mono<Void> newAppointmentFinishedNotification(Appointment appointment, boolean sendEmail) {
         String title = "Appointment Finished";
         String message = "Appointment finished, you can reject that it took place until " + appointment.getEnd().plusHours(24).toString();
         String url = "/appointments/" + appointment.getId();
-        newNotification(title, message, url, appointment.getCustomer());
+        Mono<Void> notificationMono = newNotification(title, message, url, appointment.getCustomer());
         if (sendEmail && mailingEnabled) {
-            emailService.sendAppointmentFinishedNotification(appointment);
+            return notificationMono.then(emailService.sendAppointmentFinishedNotification(appointment));
         }
-
+        return notificationMono;
     }
 
     @Override
-    public void newAppointmentRejectionRequestedNotification(Appointment appointment, boolean sendEmail) {
+    public Mono<Void> newAppointmentRejectionRequestedNotification(Appointment appointment, boolean sendEmail) {
         String title = "Appointment Rejected";
         String message = appointment.getCustomer().getFirstName() + " " + appointment.getCustomer().getLastName() + "rejected an appointment. Your approval is required";
         String url = "/appointments/" + appointment.getId();
-        newNotification(title, message, url, appointment.getProvider());
+        Mono<Void> notificationMono = newNotification(title, message, url, appointment.getProvider());
         if (sendEmail && mailingEnabled) {
-            emailService.sendAppointmentRejectionRequestedNotification(appointment);
+            return notificationMono.then(emailService.sendAppointmentRejectionRequestedNotification(appointment));
         }
+        return notificationMono;
     }
 
     @Override
-    public void newNewAppointmentScheduledNotification(Appointment appointment, boolean sendEmail) {
+    public Mono<Void> newNewAppointmentScheduledNotification(Appointment appointment, boolean sendEmail) {
         String title = "New appointment scheduled";
         String message = "New appointment scheduled with" + appointment.getCustomer().getFirstName() + " " + appointment.getProvider().getLastName() + " on " + appointment.getStart().toString();
         String url = "/appointments/" + appointment.getId();
-        newNotification(title, message, url, appointment.getProvider());
+        Mono<Void> notificationMono = newNotification(title, message, url, appointment.getProvider());
         if (sendEmail && mailingEnabled) {
-            emailService.sendNewAppointmentScheduledNotification(appointment);
+            return notificationMono.then(emailService.sendNewAppointmentScheduledNotification(appointment));
         }
+        return notificationMono;
     }
 
     @Override
-    public void newAppointmentCanceledByCustomerNotification(Appointment appointment, boolean sendEmail) {
+    public Mono<Void> newAppointmentCanceledByCustomerNotification(Appointment appointment, boolean sendEmail) {
         String title = "Appointment Canceled";
         String message = appointment.getCustomer().getFirstName() + " " + appointment.getCustomer().getLastName() + " cancelled appointment scheduled at " + appointment.getStart().toString();
         String url = "/appointments/" + appointment.getId();
-        newNotification(title, message, url, appointment.getProvider());
+        Mono<Void> notificationMono = newNotification(title, message, url, appointment.getProvider());
         if (sendEmail && mailingEnabled) {
-            emailService.sendAppointmentCanceledByCustomerNotification(appointment);
+            return notificationMono.then(emailService.sendAppointmentCanceledByCustomerNotification(appointment));
         }
+        return notificationMono;
     }
 
     @Override
-    public void newAppointmentCanceledByProviderNotification(Appointment appointment, boolean sendEmail) {
+    public Mono<Void> newAppointmentCanceledByProviderNotification(Appointment appointment, boolean sendEmail) {
         String title = "Appointment Canceled";
         String message = appointment.getProvider().getFirstName() + " " + appointment.getProvider().getLastName() + " cancelled appointment scheduled at " + appointment.getStart().toString();
         String url = "/appointments/" + appointment.getId();
-        newNotification(title, message, url, appointment.getCustomer());
+        Mono<Void> notificationMono = newNotification(title, message, url, appointment.getCustomer());
         if (sendEmail && mailingEnabled) {
-            emailService.sendAppointmentCanceledByProviderNotification(appointment);
+            return notificationMono.then(emailService.sendAppointmentCanceledByProviderNotification(appointment));
         }
+        return notificationMono;
     }
 
-    public void newInvoice(Invoice invoice, boolean sendEmail) {
+    public Mono<Void> newInvoice(Invoice invoice, boolean sendEmail) {
         String title = "New invoice";
         String message = "New invoice has been issued for you";
         String url = "/invoices/" + invoice.getId();
-        newNotification(title, message, url, invoice.getAppointments().get(0).getCustomer());
+        Mono<Void> notificationMono = newNotification(title, message, url, invoice.getAppointments().get(0).getCustomer());
         if (sendEmail && mailingEnabled) {
-            emailService.sendInvoice(invoice);
+            return notificationMono.then(emailService.sendInvoice(invoice));
         }
+        return notificationMono;
     }
 
     @Override
-    public void newExchangeRequestedNotification(Appointment oldAppointment, Appointment newAppointment, boolean sendEmail) {
+    public Mono<Void> newExchangeRequestedNotification(Appointment oldAppointment, Appointment newAppointment, boolean sendEmail) {
         String title = "Request for exchange";
         String message = "One of the users sent you a request to exchange his appointment with your appointment";
         String url = "/appointments/" + newAppointment.getId();
-        newNotification(title, message, url, newAppointment.getCustomer());
+        Mono<Void> notificationMono = newNotification(title, message, url, newAppointment.getCustomer());
         if (sendEmail && mailingEnabled) {
-            emailService.sendNewExchangeRequestedNotification(oldAppointment, newAppointment);
+            return notificationMono.then(emailService.sendNewExchangeRequestedNotification(oldAppointment, newAppointment));
         }
+        return notificationMono;
     }
 
     @Override
-    public void newExchangeAcceptedNotification(ExchangeRequest exchangeRequest, boolean sendEmail) {
+    public Mono<Void> newExchangeAcceptedNotification(ExchangeRequest exchangeRequest, boolean sendEmail) {
         String title = "Exchange request accepted";
         String message = "Someone accepted your appointment exchange request from " + exchangeRequest.getRequested().getStart() + " to " + exchangeRequest.getRequestor().getStart();
-        String url = "/appointments/" + exchangeRequest.getRequested();
-        newNotification(title, message, url, exchangeRequest.getRequested().getCustomer());
+        String url = "/appointments/" + exchangeRequest.getRequested().getId();
+        Mono<Void> notificationMono = newNotification(title, message, url, exchangeRequest.getRequested().getCustomer());
         if (sendEmail && mailingEnabled) {
-            emailService.sendExchangeRequestAcceptedNotification(exchangeRequest);
+            return notificationMono.then(emailService.sendExchangeRequestAcceptedNotification(exchangeRequest));
         }
+        return notificationMono;
     }
 
     @Override
-    public void newExchangeRejectedNotification(ExchangeRequest exchangeRequest, boolean sendEmail) {
+    public Mono<Void> newExchangeRejectedNotification(ExchangeRequest exchangeRequest, boolean sendEmail) {
         String title = "Exchange request rejected";
         String message = "Someone rejected your appointment exchange request from " + exchangeRequest.getRequestor().getStart() + " to " + exchangeRequest.getRequested().getStart();
-        String url = "/appointments/" + exchangeRequest.getRequestor();
-        newNotification(title, message, url, exchangeRequest.getRequestor().getCustomer());
+        String url = "/appointments/" + exchangeRequest.getRequestor().getId();
+        Mono<Void> notificationMono = newNotification(title, message, url, exchangeRequest.getRequestor().getCustomer());
         if (sendEmail && mailingEnabled) {
-            emailService.sendExchangeRequestRejectedNotification(exchangeRequest);
+            return notificationMono.then(emailService.sendExchangeRequestRejectedNotification(exchangeRequest));
         }
+        return notificationMono;
     }
 
     @Override
-    public void newAppointmentRejectionAcceptedNotification(Appointment appointment, boolean sendEmail) {
+    public Mono<Void> newAppointmentRejectionAcceptedNotification(Appointment appointment, boolean sendEmail) {
         String title = "Rejection accepted";
         String message = "You provider accepted your rejection request";
         String url = "/appointments/" + appointment.getId();
-        newNotification(title, message, url, appointment.getCustomer());
+        Mono<Void> notificationMono = newNotification(title, message, url, appointment.getCustomer());
         if (sendEmail && mailingEnabled) {
-            emailService.sendAppointmentRejectionAcceptedNotification(appointment);
+            return notificationMono.then(emailService.sendAppointmentRejectionAcceptedNotification(appointment));
         }
+        return notificationMono;
     }
 
     @Override
-    public void newChatMessageNotification(ChatMessage chatMessage, boolean sendEmail) {
+    public Mono<Void> newChatMessageNotification(ChatMessage chatMessage, boolean sendEmail) {
         String title = "New chat message";
         String message = "You have new chat message from " + chatMessage.getAuthor().getFirstName() + " regarding appointment scheduled at " + chatMessage.getAppointment().getStart();
         String url = "/appointments/" + chatMessage.getAppointment().getId();
-        newNotification(title, message, url, chatMessage.getAuthor() == chatMessage.getAppointment().getProvider() ? chatMessage.getAppointment().getCustomer() : chatMessage.getAppointment().getProvider());
+        User recipient = chatMessage.getAuthor().getId() == chatMessage.getAppointment().getProviderId() ? chatMessage.getAppointment().getCustomer() : chatMessage.getAppointment().getProvider();
+        Mono<Void> notificationMono = newNotification(title, message, url, recipient);
         if (sendEmail && mailingEnabled) {
-            emailService.sendNewChatMessageNotification(chatMessage);
+            return notificationMono.then(emailService.sendNewChatMessageNotification(chatMessage));
         }
+        return notificationMono;
     }
 
 }

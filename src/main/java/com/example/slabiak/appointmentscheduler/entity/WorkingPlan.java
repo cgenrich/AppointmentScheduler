@@ -1,61 +1,41 @@
 package com.example.slabiak.appointmentscheduler.entity;
 
-import com.example.slabiak.appointmentscheduler.entity.user.User;
 import com.example.slabiak.appointmentscheduler.entity.user.provider.Provider;
 import com.example.slabiak.appointmentscheduler.model.DayPlan;
 import com.example.slabiak.appointmentscheduler.model.TimePeroid;
-import com.vladmihalcea.hibernate.type.json.JsonStringType;
-import org.hibernate.annotations.Type;
-import org.hibernate.annotations.TypeDef;
-import org.hibernate.annotations.TypeDefs;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.Transient;
+import org.springframework.data.relational.core.mapping.Table;
 
-import javax.persistence.*;
+import java.io.IOException;
 import java.time.LocalTime;
 
-@TypeDefs(@TypeDef(name = "json", typeClass = JsonStringType.class))
-@Entity
-@Table(name = "working_plans")
+@Table("working_plans")
 public class WorkingPlan {
 
     @Id
-    @Column(name = "id_provider")
     private int id;
 
-    @MapsId
-    @OneToOne
-    @JoinColumn(name = "id_provider")
+    @Transient
     private Provider provider;
 
-    @Type(type = "json")
-    @Column(columnDefinition = "json", name = "monday")
-    private DayPlan monday;
+    private String mondayJson;
+    private String tuesdayJson;
+    private String wednesdayJson;
+    private String thursdayJson;
+    private String fridayJson;
+    private String saturdayJson;
+    private String sundayJson;
 
-    @Type(type = "json")
-    @Column(columnDefinition = "json", name = "tuesday")
-    private DayPlan tuesday;
-
-    @Type(type = "json")
-    @Column(columnDefinition = "json", name = "wednesday")
-    private DayPlan wednesday;
-
-    @Type(type = "json")
-    @Column(columnDefinition = "json", name = "thursday")
-    private DayPlan thursday;
-
-    @Type(type = "json")
-    @Column(columnDefinition = "json", name = "friday")
-    private DayPlan friday;
-
-    @Type(type = "json")
-    @Column(columnDefinition = "json", name = "saturday")
-    private DayPlan saturday;
-
-    @Type(type = "json")
-    @Column(columnDefinition = "json", name = "sunday")
-    private DayPlan sunday;
-
+    @Transient
+    private final ObjectMapper objectMapper;
 
     public WorkingPlan() {
+        this.objectMapper = new ObjectMapper();
+        this.objectMapper.registerModule(new JavaTimeModule());
     }
 
     public int getId() {
@@ -66,7 +46,7 @@ public class WorkingPlan {
         this.id = id;
     }
 
-    public User getProvider() {
+    public Provider getProvider() {
         return provider;
     }
 
@@ -75,89 +55,126 @@ public class WorkingPlan {
     }
 
     public DayPlan getDay(String day) {
-        switch (day) {
+        switch (day.toLowerCase()) {
             case "monday":
-                return monday;
-
+                return getMonday();
             case "tuesday":
-                return tuesday;
-
+                return getTuesday();
             case "wednesday":
-                return wednesday;
-
+                return getWednesday();
             case "thursday":
-                return thursday;
-
+                return getThursday();
             case "friday":
-                return friday;
-
+                return getFriday();
             case "saturday":
-                return saturday;
-
+                return getSaturday();
             case "sunday":
-                return sunday;
-
+                return getSunday();
             default:
                 return null;
         }
     }
 
+    public void setDay(String day, DayPlan dayPlan) {
+        switch (day.toLowerCase()) {
+            case "monday":
+                setMonday(dayPlan);
+                break;
+            case "tuesday":
+                setTuesday(dayPlan);
+                break;
+            case "wednesday":
+                setWednesday(dayPlan);
+                break;
+            case "thursday":
+                setThursday(dayPlan);
+                break;
+            case "friday":
+                setFriday(dayPlan);
+                break;
+            case "saturday":
+                setSaturday(dayPlan);
+                break;
+            case "sunday":
+                setSunday(dayPlan);
+                break;
+        }
+    }
+
     public DayPlan getMonday() {
-        return monday;
+        return deserialize(mondayJson);
     }
 
     public void setMonday(DayPlan monday) {
-        this.monday = monday;
+        this.mondayJson = serialize(monday);
     }
 
     public DayPlan getTuesday() {
-        return tuesday;
+        return deserialize(tuesdayJson);
     }
 
     public void setTuesday(DayPlan tuesday) {
-        this.tuesday = tuesday;
+        this.tuesdayJson = serialize(tuesday);
     }
 
     public DayPlan getWednesday() {
-        return wednesday;
+        return deserialize(wednesdayJson);
     }
 
     public void setWednesday(DayPlan wednesday) {
-        this.wednesday = wednesday;
+        this.wednesdayJson = serialize(wednesday);
     }
 
     public DayPlan getThursday() {
-        return thursday;
+        return deserialize(thursdayJson);
     }
 
     public void setThursday(DayPlan thursday) {
-        this.thursday = thursday;
+        this.thursdayJson = serialize(thursday);
     }
 
     public DayPlan getFriday() {
-        return friday;
+        return deserialize(fridayJson);
     }
 
     public void setFriday(DayPlan friday) {
-        this.friday = friday;
+        this.fridayJson = serialize(friday);
     }
 
     public DayPlan getSaturday() {
-        return saturday;
+        return deserialize(saturdayJson);
     }
 
     public void setSaturday(DayPlan saturday) {
-        this.saturday = saturday;
+        this.saturdayJson = serialize(saturday);
     }
 
     public DayPlan getSunday() {
-        return sunday;
+        return deserialize(sundayJson);
     }
 
     public void setSunday(DayPlan sunday) {
-        this.sunday = sunday;
+        this.sundayJson = serialize(sunday);
     }
 
+    private String serialize(DayPlan dayPlan) {
+        try {
+            return objectMapper.writeValueAsString(dayPlan);
+        } catch (JsonProcessingException e) {
+            throw new RuntimeException("Failed to serialize DayPlan", e);
+        }
+    }
+
+    private DayPlan deserialize(String json) {
+        if (json == null) {
+            return new DayPlan();
+        }
+        try {
+            return objectMapper.readValue(json, DayPlan.class);
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to deserialize DayPlan", e);
+        }
+    }
 
     public static WorkingPlan generateDefaultWorkingPlan() {
         WorkingPlan wp = new WorkingPlan();

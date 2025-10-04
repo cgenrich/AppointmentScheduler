@@ -1,20 +1,20 @@
 package com.example.slabiak.appointmentscheduler.service;
 
 import com.example.slabiak.appointmentscheduler.entity.Appointment;
-
-import java.util.List;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 public interface ExchangeService {
 
-    boolean checkIfEligibleForExchange(int userId, int appointmentId);
+    Mono<Boolean> checkIfEligibleForExchange(int userId, int appointmentId);
 
-    List<Appointment> getEligibleAppointmentsForExchange(int appointmentId);
+    Flux<Appointment> getEligibleAppointmentsForExchange(int appointmentId);
 
-    boolean checkIfExchangeIsPossible(int oldAppointmentId, int newAppointmentId, int userId);
+    Mono<Boolean> checkIfExchangeIsPossible(int oldAppointmentId, int newAppointmentId, int userId);
 
-    boolean acceptExchange(int exchangeId, int userId);
+    Mono<Boolean> acceptExchange(int exchangeId, int userId);
 
-    boolean rejectExchange(int exchangeId, int userId);
+    Mono<Boolean> rejectExchange(int exchangeId, int userId);
 
-    boolean requestExchange(int oldAppointmentId, int newAppointmentId, int userId);
+    Mono<Boolean> requestExchange(int oldAppointmentId, int newAppointmentId, int userId);
 }

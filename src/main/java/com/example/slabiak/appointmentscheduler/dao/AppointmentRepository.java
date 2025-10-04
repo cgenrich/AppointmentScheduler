@@ -1,55 +1,47 @@
 package com.example.slabiak.appointmentscheduler.dao;
 
 import com.example.slabiak.appointmentscheduler.entity.Appointment;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
+import com.example.slabiak.appointmentscheduler.entity.AppointmentStatus;
+import org.springframework.data.r2dbc.repository.Query;
+import org.springframework.data.r2dbc.repository.R2dbcRepository;
 import org.springframework.data.repository.query.Param;
+import reactor.core.publisher.Flux;
 
 import java.time.LocalDateTime;
-import java.util.List;
 
-public interface AppointmentRepository extends JpaRepository<Appointment, Integer> {
+public interface AppointmentRepository extends R2dbcRepository<Appointment, Integer> {
 
-    @Query("select a from Appointment a where a.customer.id = :customerId")
-    List<Appointment> findByCustomerId(@Param("customerId") int customerId);
+    Flux<Appointment> findByCustomerId(int customerId);
 
-    @Query("select a from Appointment a where a.provider.id = :providerId")
-    List<Appointment> findByProviderId(@Param("providerId") int providerId);
+    Flux<Appointment> findByProviderId(int providerId);
 
-    @Query("select a from Appointment a where a.canceler.id = :userId")
-    List<Appointment> findCanceledByUser(@Param("userId") int userId);
+    Flux<Appointment> findByCancelerId(int userId);
 
-    @Query("select a from Appointment a where  a.status='SCHEDULED' and (a.customer.id = :userId or a.provider.id = :userId)")
-    List<Appointment> findScheduledByUserId(@Param("userId") int userId);
+    @Query("select * from appointments where status='SCHEDULED' and (customer_id = :userId or provider_id = :userId)")
+    Flux<Appointment> findScheduledByUserId(@Param("userId") int userId);
 
-    @Query("select a from Appointment a where a.provider.id = :providerId and  a.start >=:dayStart and  a.start <=:dayEnd")
-    List<Appointment> findByProviderIdWithStartInPeroid(@Param("providerId") int providerId, @Param("dayStart") LocalDateTime startPeroid, @Param("dayEnd") LocalDateTime endPeroid);
+    Flux<Appointment> findByProviderIdAndStartBetween(int providerId, LocalDateTime startPeroid, LocalDateTime endPeroid);
 
-    @Query("select a from Appointment a where a.customer.id = :customerId and  a.start >=:dayStart and  a.start <=:dayEnd")
-    List<Appointment> findByCustomerIdWithStartInPeroid(@Param("customerId") int customerId, @Param("dayStart") LocalDateTime startPeroid, @Param("dayEnd") LocalDateTime endPeroid);
+    Flux<Appointment> findByCustomerIdAndStartBetween(int customerId, LocalDateTime startPeroid, LocalDateTime endPeroid);
 
-    @Query("select a from Appointment a where a.customer.id = :customerId and a.canceler.id =:customerId and a.canceledAt >=:date")
-    List<Appointment> findByCustomerIdCanceledAfterDate(@Param("customerId") int customerId, @Param("date") LocalDateTime date);
+    Flux<Appointment> findByCustomerIdAndCancelerIdAndCanceledAtAfter(int customerId, int cancelerId, LocalDateTime date);
 
-    @Query("select a from Appointment a where a.status = 'SCHEDULED' and :now >= a.end")
-    List<Appointment> findScheduledWithEndBeforeDate(@Param("now") LocalDateTime now);
+    Flux<Appointment> findByStatusAndEndBefore(AppointmentStatus status, LocalDateTime now);
 
-    @Query("select a from Appointment a where a.status = 'SCHEDULED' and :date >= a.end and (a.customer.id = :userId or a.provider.id = :userId)")
-    List<Appointment> findScheduledByUserIdWithEndBeforeDate(@Param("date") LocalDateTime date, @Param("userId") int userId);
+    @Query("select * from appointments where status = 'SCHEDULED' and :date >= end and (customer_id = :userId or provider_id = :userId)")
+    Flux<Appointment> findScheduledByUserIdWithEndBeforeDate(@Param("date") LocalDateTime date, @Param("userId") int userId);
 
-    @Query("select a from Appointment a where a.status = 'FINISHED' and :date >= a.end")
-    List<Appointment> findFinishedWithEndBeforeDate(@Param("date") LocalDateTime date);
+    @Query("select * from appointments where status = 'FINISHED' and :date >= end")
+    Flux<Appointment> findFinishedWithEndBeforeDate(@Param("date") LocalDateTime date);
 
-    @Query("select a from Appointment a where a.status = 'FINISHED' and :date >= a.end and (a.customer.id = :userId or a.provider.id = :userId)")
-    List<Appointment> findFinishedByUserIdWithEndBeforeDate(@Param("date") LocalDateTime date, @Param("userId") int userId);
+    @Query("select * from appointments where status = 'FINISHED' and :date >= end and (customer_id = :userId or provider_id = :userId)")
+    Flux<Appointment> findFinishedByUserIdWithEndBeforeDate(@Param("date") LocalDateTime date, @Param("userId") int userId);
 
-    @Query("select a from Appointment a where a.status = 'CONFIRMED' and a.customer.id = :customerId")
-    List<Appointment> findConfirmedByCustomerId(@Param("customerId") int customerId);
+    Flux<Appointment> findByStatusAndCustomerId(AppointmentStatus status, int customerId);
 
-    @Query("select a from Appointment a inner join a.work w where a.status = 'SCHEDULED' and a.customer.id <> :customerId and a.provider.id= :providerId and a.start >= :start and w.id = :workId")
-    List<Appointment> getEligibleAppointmentsForExchange(@Param("start") LocalDateTime start, @Param("customerId") Integer customerId, @Param("providerId") Integer providerId, @Param("workId") Integer workId);
+    @Query("select a.* from appointments a inner join works w on a.work_id = w.id where a.status = 'SCHEDULED' and a.customer_id <> :customerId and a.provider_id= :providerId and a.start >= :start and w.id = :workId")
+    Flux<Appointment> getEligibleAppointmentsForExchange(@Param("start") LocalDateTime start, @Param("customerId") Integer customerId, @Param("providerId") Integer providerId, @Param("workId") Integer workId);
 
-    @Query("select a from Appointment a where a.status = 'EXCHANGE_REQUESTED' and a.start <= :start")
-    List<Appointment> findExchangeRequestedWithStartBefore(@Param("start") LocalDateTime date);
+    Flux<Appointment> findByStatusAndStartBefore(AppointmentStatus status, LocalDateTime date);
 
 }

@@ -4,20 +4,16 @@ import com.example.slabiak.appointmentscheduler.entity.Appointment;
 import com.example.slabiak.appointmentscheduler.entity.user.Role;
 import com.example.slabiak.appointmentscheduler.entity.user.User;
 import com.example.slabiak.appointmentscheduler.model.UserForm;
+import org.springframework.data.annotation.Transient;
+import org.springframework.data.relational.core.mapping.Table;
 
-import javax.persistence.Entity;
-import javax.persistence.OneToMany;
-import javax.persistence.PrimaryKeyJoinColumn;
-import javax.persistence.Table;
 import java.util.Collection;
 import java.util.List;
 
-@Entity
-@Table(name = "customers")
-@PrimaryKeyJoinColumn(name = "id_customer")
+@Table("customers")
 public class Customer extends User {
 
-    @OneToMany(mappedBy = "customer")
+    @Transient
     private List<Appointment> appointments;
 
     public Customer() {

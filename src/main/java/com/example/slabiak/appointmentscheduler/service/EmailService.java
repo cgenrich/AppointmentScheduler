@@ -5,31 +5,32 @@ import com.example.slabiak.appointmentscheduler.entity.ChatMessage;
 import com.example.slabiak.appointmentscheduler.entity.ExchangeRequest;
 import com.example.slabiak.appointmentscheduler.entity.Invoice;
 import org.thymeleaf.context.Context;
+import reactor.core.publisher.Mono;
 
 import java.io.File;
 
 public interface EmailService {
-    void sendEmail(String to, String subject, String templateName, Context templateContext, File attachment);
+    Mono<Void> sendEmail(String to, String subject, String templateName, Context templateContext, File attachment);
 
-    void sendAppointmentFinishedNotification(Appointment appointment);
+    Mono<Void> sendAppointmentFinishedNotification(Appointment appointment);
 
-    void sendAppointmentRejectionRequestedNotification(Appointment appointment);
+    Mono<Void> sendAppointmentRejectionRequestedNotification(Appointment appointment);
 
-    void sendNewAppointmentScheduledNotification(Appointment appointment);
+    Mono<Void> sendNewAppointmentScheduledNotification(Appointment appointment);
 
-    void sendAppointmentCanceledByCustomerNotification(Appointment appointment);
+    Mono<Void> sendAppointmentCanceledByCustomerNotification(Appointment appointment);
 
-    void sendAppointmentCanceledByProviderNotification(Appointment appointment);
+    Mono<Void> sendAppointmentCanceledByProviderNotification(Appointment appointment);
 
-    void sendInvoice(Invoice invoice);
+    Mono<Void> sendInvoice(Invoice invoice);
 
-    void sendAppointmentRejectionAcceptedNotification(Appointment appointment);
+    Mono<Void> sendAppointmentRejectionAcceptedNotification(Appointment appointment);
 
-    void sendNewChatMessageNotification(ChatMessage appointment);
+    Mono<Void> sendNewChatMessageNotification(ChatMessage appointment);
 
-    void sendNewExchangeRequestedNotification(Appointment oldAppointment, Appointment newAppointment);
+    Mono<Void> sendNewExchangeRequestedNotification(Appointment oldAppointment, Appointment newAppointment);
 
-    void sendExchangeRequestAcceptedNotification(ExchangeRequest exchangeRequest);
+    Mono<Void> sendExchangeRequestAcceptedNotification(ExchangeRequest exchangeRequest);
 
-    void sendExchangeRequestRejectedNotification(ExchangeRequest exchangeRequest);
+    Mono<Void> sendExchangeRequestRejectedNotification(ExchangeRequest exchangeRequest);
 }

@@ -1,15 +1,13 @@
 package com.example.slabiak.appointmentscheduler.validation;
 
-import com.example.slabiak.appointmentscheduler.entity.user.User;
 import com.example.slabiak.appointmentscheduler.model.ChangePasswordForm;
 import com.example.slabiak.appointmentscheduler.service.UserService;
+import jakarta.validation.ConstraintValidator;
+import jakarta.validation.ConstraintValidatorContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import javax.validation.ConstraintValidator;
-import javax.validation.ConstraintValidatorContext;
-
-public class CurrentPasswordMatchesValidator implements ConstraintValidator<CurrentPasswordMatches, Object> {
+public class CurrentPasswordMatchesValidator implements ConstraintValidator<CurrentPasswordMatches, ChangePasswordForm> {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -22,13 +20,12 @@ public class CurrentPasswordMatchesValidator implements ConstraintValidator<Curr
     }
 
     @Override
-    public boolean isValid(final Object obj, final ConstraintValidatorContext context) {
-        ChangePasswordForm form = (ChangePasswordForm) obj;
-        boolean isValid = false;
-        User user = userService.getUserById(form.getId());
-        if (passwordEncoder.matches(form.getCurrentPassword(), user.getPassword())) {
-            isValid = true;
-        }
+    public boolean isValid(final ChangePasswordForm form, final ConstraintValidatorContext context) {
+        boolean isValid = userService.getUserById(form.getId())
+                .map(user -> passwordEncoder.matches(form.getCurrentPassword(), user.getPassword()))
+                .defaultIfEmpty(false)
+                .block();
+
         if (!isValid) {
             context.disableDefaultConstraintViolation();
             context.buildConstraintViolationWithTemplate(context.getDefaultConstraintMessageTemplate())

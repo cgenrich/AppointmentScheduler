@@ -2,15 +2,11 @@ package com.example.slabiak.appointmentscheduler.entity.user.customer;
 
 import com.example.slabiak.appointmentscheduler.entity.user.Role;
 import com.example.slabiak.appointmentscheduler.model.UserForm;
+import org.springframework.data.relational.core.mapping.Table;
 
-import javax.persistence.Entity;
-import javax.persistence.PrimaryKeyJoinColumn;
-import javax.persistence.Table;
 import java.util.Collection;
 
-@Entity
-@Table(name = "retail_customers")
-@PrimaryKeyJoinColumn(name = "id_customer")
+@Table("retail_customers")
 public class RetailCustomer extends Customer {
 
     public RetailCustomer() {

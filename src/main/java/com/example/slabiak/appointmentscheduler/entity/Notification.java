@@ -1,32 +1,24 @@
 package com.example.slabiak.appointmentscheduler.entity;
 
 import com.example.slabiak.appointmentscheduler.entity.user.User;
+import org.springframework.data.annotation.Transient;
+import org.springframework.data.relational.core.mapping.Table;
 
-import javax.persistence.*;
 import java.util.Date;
 
-@Entity
-@Table(name = "notifications")
+@Table("notifications")
 public class Notification extends BaseEntity {
 
-    @Column(name = "title")
     private String title;
-
-    @Column(name = "message")
     private String message;
-
-    @Column(name = "created_at")
     private Date createdAt;
-
-    @Column(name = "url")
     private String url;
-
-    @Column(name = "is_read")
     private boolean isRead;
 
-    @ManyToOne
-    @JoinColumn(name = "id_user")
+    @Transient
     private User user;
+    private Integer userId;
+
 
     public Notification() {
     }
@@ -69,6 +61,9 @@ public class Notification extends BaseEntity {
 
     public void setUser(User user) {
         this.user = user;
+        if(user != null){
+            this.userId = user.getId();
+        }
     }
 
     public boolean isRead() {
@@ -79,4 +74,11 @@ public class Notification extends BaseEntity {
         this.isRead = isRead;
     }
 
+    public Integer getUserId() {
+        return userId;
+    }
+
+    public void setUserId(Integer userId) {
+        this.userId = userId;
+    }
 }

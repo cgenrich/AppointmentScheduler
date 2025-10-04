@@ -5,59 +5,53 @@ import com.example.slabiak.appointmentscheduler.entity.user.customer.Customer;
 import com.example.slabiak.appointmentscheduler.entity.user.provider.Provider;
 import com.example.slabiak.appointmentscheduler.model.AppointmentSerializer;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import org.springframework.data.annotation.Transient;
+import org.springframework.data.relational.core.mapping.Table;
 import org.springframework.format.annotation.DateTimeFormat;
 
-import javax.persistence.*;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 
-
-@Entity
-@Table(name = "appointments")
+@Table("appointments")
 @JsonSerialize(using = AppointmentSerializer.class)
 public class Appointment extends BaseEntity implements Comparable<Appointment> {
 
-    @Column(name = "start")
     @DateTimeFormat(pattern = "yyyy-MM-dd'T'HH:mm")
     private LocalDateTime start;
 
     @DateTimeFormat(pattern = "yyyy-MM-dd'T'HH:mm")
-    @Column(name = "end")
     private LocalDateTime end;
 
     @DateTimeFormat(pattern = "yyyy-MM-dd'T'HH:mm")
-    @Column(name = "canceled_at")
     private LocalDateTime canceledAt;
 
-    @OneToOne
-    @JoinColumn(name = "id_canceler")
+    private Integer cancelerId;
+    @Transient
     private User canceler;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "status")
     private AppointmentStatus status;
 
-    @ManyToOne
-    @JoinColumn(name = "id_customer")
+    private Integer customerId;
+    @Transient
     private Customer customer;
 
-    @ManyToOne
-    @JoinColumn(name = "id_provider")
+    private Integer providerId;
+    @Transient
     private Provider provider;
 
-    @ManyToOne
-    @JoinColumn(name = "id_work")
+    private Integer workId;
+    @Transient
     private Work work;
 
-    @OneToMany(mappedBy = "appointment")
+    @Transient
     private List<ChatMessage> chatMessages;
 
-    @ManyToOne
-    @JoinColumn(name = "id_invoice")
+    private Integer invoiceId;
+    @Transient
     private Invoice invoice;
 
-    @OneToOne(mappedBy = "requested", cascade = {CascadeType.ALL})
+    @Transient
     private ExchangeRequest exchangeRequest;
 
     public Appointment() {
@@ -69,6 +63,15 @@ public class Appointment extends BaseEntity implements Comparable<Appointment> {
         this.customer = customer;
         this.provider = provider;
         this.work = work;
+        if (customer != null) {
+            this.customerId = customer.getId();
+        }
+        if (provider != null) {
+            this.providerId = provider.getId();
+        }
+        if (work != null) {
+            this.workId = work.getId();
+        }
     }
 
     @Override
@@ -98,6 +101,9 @@ public class Appointment extends BaseEntity implements Comparable<Appointment> {
 
     public void setCustomer(Customer customer) {
         this.customer = customer;
+        if (customer != null) {
+            this.customerId = customer.getId();
+        }
     }
 
     public Provider getProvider() {
@@ -106,6 +112,9 @@ public class Appointment extends BaseEntity implements Comparable<Appointment> {
 
     public void setProvider(Provider provider) {
         this.provider = provider;
+        if (provider != null) {
+            this.providerId = provider.getId();
+        }
     }
 
     public Work getWork() {
@@ -114,6 +123,9 @@ public class Appointment extends BaseEntity implements Comparable<Appointment> {
 
     public void setWork(Work work) {
         this.work = work;
+        if (work != null) {
+            this.workId = work.getId();
+        }
     }
 
     public AppointmentStatus getStatus() {
@@ -135,6 +147,9 @@ public class Appointment extends BaseEntity implements Comparable<Appointment> {
 
     public void setCanceler(User canceler) {
         this.canceler = canceler;
+        if (canceler != null) {
+            this.cancelerId = canceler.getId();
+        }
     }
 
     public void setChatMessages(List<ChatMessage> chatMessages) {
@@ -155,6 +170,9 @@ public class Appointment extends BaseEntity implements Comparable<Appointment> {
 
     public void setInvoice(Invoice invoice) {
         this.invoice = invoice;
+        if (invoice != null) {
+            this.invoiceId = invoice.getId();
+        }
     }
 
     public ExchangeRequest getExchangeRequest() {
@@ -163,5 +181,44 @@ public class Appointment extends BaseEntity implements Comparable<Appointment> {
 
     public void setExchangeRequest(ExchangeRequest exchangeRequest) {
         this.exchangeRequest = exchangeRequest;
+    }
+    public Integer getCancelerId() {
+        return cancelerId;
+    }
+
+    public void setCancelerId(Integer cancelerId) {
+        this.cancelerId = cancelerId;
+    }
+
+    public Integer getCustomerId() {
+        return customerId;
+    }
+
+    public void setCustomerId(Integer customerId) {
+        this.customerId = customerId;
+    }
+
+    public Integer getProviderId() {
+        return providerId;
+    }
+
+    public void setProviderId(Integer providerId) {
+        this.providerId = providerId;
+    }
+
+    public Integer getWorkId() {
+        return workId;
+    }
+
+    public void setWorkId(Integer workId) {
+        this.workId = workId;
+    }
+
+    public Integer getInvoiceId() {
+        return invoiceId;
+    }
+
+    public void setInvoiceId(Integer invoiceId) {
+        this.invoiceId = invoiceId;
     }
 }

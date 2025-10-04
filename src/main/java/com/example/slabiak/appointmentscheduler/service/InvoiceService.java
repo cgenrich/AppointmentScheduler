@@ -2,27 +2,28 @@ package com.example.slabiak.appointmentscheduler.service;
 
 import com.example.slabiak.appointmentscheduler.entity.Invoice;
 import com.example.slabiak.appointmentscheduler.security.CustomUserDetails;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 import java.io.File;
-import java.util.List;
 
 public interface InvoiceService {
-    void createNewInvoice(Invoice invoice);
+    Mono<Void> createNewInvoice(Invoice invoice);
 
-    Invoice getInvoiceByAppointmentId(int appointmentId);
+    Mono<Invoice> getInvoiceByAppointmentId(int appointmentId);
 
-    Invoice getInvoiceById(int invoiceId);
+    Mono<Invoice> getInvoiceById(int invoiceId);
 
-    List<Invoice> getAllInvoices();
+    Flux<Invoice> getAllInvoices();
 
-    void changeInvoiceStatusToPaid(int invoiceId);
+    Mono<Void> changeInvoiceStatusToPaid(int invoiceId);
 
-    void issueInvoicesForConfirmedAppointments();
+    Mono<Void> issueInvoicesForConfirmedAppointments();
 
-    String generateInvoiceNumber();
+    Mono<String> generateInvoiceNumber();
 
-    File generatePdfForInvoice(int invoiceId);
+    Mono<File> generatePdfForInvoice(int invoiceId);
 
-    boolean isUserAllowedToDownloadInvoice(CustomUserDetails user, Invoice invoice);
+    Mono<Boolean> isUserAllowedToDownloadInvoice(CustomUserDetails user, Invoice invoice);
 }
 

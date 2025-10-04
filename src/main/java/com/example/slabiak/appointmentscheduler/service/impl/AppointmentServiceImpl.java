@@ -8,13 +8,12 @@ import com.example.slabiak.appointmentscheduler.entity.user.provider.Provider;
 import com.example.slabiak.appointmentscheduler.exception.AppointmentNotFoundException;
 import com.example.slabiak.appointmentscheduler.model.DayPlan;
 import com.example.slabiak.appointmentscheduler.model.TimePeroid;
-import com.example.slabiak.appointmentscheduler.service.AppointmentService;
-import com.example.slabiak.appointmentscheduler.service.NotificationService;
-import com.example.slabiak.appointmentscheduler.service.UserService;
-import com.example.slabiak.appointmentscheduler.service.WorkService;
+import com.example.slabiak.appointmentscheduler.service.*;
 import org.springframework.security.access.prepost.PostAuthorize;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -32,7 +31,7 @@ public class AppointmentServiceImpl implements AppointmentService {
     private final WorkService workService;
     private final ChatMessageRepository chatMessageRepository;
     private final NotificationService notificationService;
-    private final JwtTokenServiceImpl jwtTokenService;
+    private final JwtTokenService jwtTokenService;
 
     public AppointmentServiceImpl(AppointmentRepository appointmentRepository, UserService userService, WorkService workService, ChatMessageRepository chatMessageRepository, NotificationService notificationService, JwtTokenServiceImpl jwtTokenService) {
         this.appointmentRepository = appointmentRepository;
@@ -44,330 +43,415 @@ public class AppointmentServiceImpl implements AppointmentService {
     }
 
     @Override
-    public void updateAppointment(Appointment appointment) {
-        appointmentRepository.save(appointment);
+    public Mono<Void> updateAppointment(Appointment appointment) {
+        return appointmentRepository.save(appointment).then();
     }
 
     @Override
     @PostAuthorize("returnObject.provider.id == principal.id or returnObject.customer.id == principal.id or hasRole('ADMIN') ")
-    public Appointment getAppointmentByIdWithAuthorization(int id) {
+    public Mono<Appointment> getAppointmentByIdWithAuthorization(int id) {
         return getAppointmentById(id);
     }
 
     @Override
-    public Appointment getAppointmentById(int id) {
+    public Mono<Appointment> getAppointmentById(int id) {
         return appointmentRepository.findById(id)
-                .orElseThrow(AppointmentNotFoundException::new);
+                .switchIfEmpty(Mono.error(new AppointmentNotFoundException()));
     }
 
     @Override
     @PreAuthorize("hasRole('ADMIN')")
-    public List<Appointment> getAllAppointments() {
+    public Flux<Appointment> getAllAppointments() {
         return appointmentRepository.findAll();
     }
 
     @Override
-    public void deleteAppointmentById(int id) {
-        appointmentRepository.deleteById(id);
+    public Mono<Void> deleteAppointmentById(int id) {
+        return appointmentRepository.deleteById(id);
     }
 
     @Override
     @PreAuthorize("#customerId == principal.id")
-    public List<Appointment> getAppointmentByCustomerId(int customerId) {
+    public Flux<Appointment> getAppointmentByCustomerId(int customerId) {
         return appointmentRepository.findByCustomerId(customerId);
     }
 
     @Override
     @PreAuthorize("#providerId == principal.id")
-    public List<Appointment> getAppointmentByProviderId(int providerId) {
+    public Flux<Appointment> getAppointmentByProviderId(int providerId) {
         return appointmentRepository.findByProviderId(providerId);
     }
 
     @Override
-    public List<Appointment> getAppointmentsByProviderAtDay(int providerId, LocalDate day) {
-        return appointmentRepository.findByProviderIdWithStartInPeroid(providerId, day.atStartOfDay(), day.atStartOfDay().plusDays(1));
+    public Flux<Appointment> getAppointmentsByProviderAtDay(int providerId, LocalDate day) {
+        return appointmentRepository.findByProviderIdAndStartBetween(providerId, day.atStartOfDay(), day.atStartOfDay().plusDays(1));
     }
 
     @Override
-    public List<Appointment> getAppointmentsByCustomerAtDay(int providerId, LocalDate day) {
-        return appointmentRepository.findByCustomerIdWithStartInPeroid(providerId, day.atStartOfDay(), day.atStartOfDay().plusDays(1));
+    public Flux<Appointment> getAppointmentsByCustomerAtDay(int customerId, LocalDate day) {
+        return appointmentRepository.findByCustomerIdAndStartBetween(customerId, day.atStartOfDay(), day.atStartOfDay().plusDays(1));
     }
 
     @Override
-    public List<TimePeroid> getAvailableHours(int providerId, int customerId, int workId, LocalDate date) {
-        Provider p = userService.getProviderById(providerId);
-        WorkingPlan workingPlan = p.getWorkingPlan();
-        DayPlan selectedDay = workingPlan.getDay(date.getDayOfWeek().toString().toLowerCase());
+    public Flux<TimePeroid> getAvailableHours(int providerId, int customerId, int workId, LocalDate date) {
+        Mono<Provider> providerMono = userService.getProviderById(providerId);
+        Flux<Appointment> providerAppointments = getAppointmentsByProviderAtDay(providerId, date);
+        Flux<Appointment> customerAppointments = getAppointmentsByCustomerAtDay(customerId, date);
+        Mono<Work> workMono = workService.getWorkById(workId);
 
-        List<Appointment> providerAppointments = getAppointmentsByProviderAtDay(providerId, date);
-        List<Appointment> customerAppointments = getAppointmentsByCustomerAtDay(customerId, date);
+        Mono<List<TimePeroid>> availablePeriodsMono = providerMono.map(provider -> {
+            WorkingPlan workingPlan = provider.getWorkingPlan();
+            DayPlan selectedDay = workingPlan.getDay(date.getDayOfWeek().toString().toLowerCase());
+            return selectedDay.timePeroidsWithBreaksExcluded();
+        });
 
-        List<TimePeroid> availablePeroids = selectedDay.timePeroidsWithBreaksExcluded();
-        availablePeroids = excludeAppointmentsFromTimePeroids(availablePeroids, providerAppointments);
+        Flux<TimePeroid> availablePeroidsFlux = availablePeriodsMono.flatMapMany(Flux::fromIterable);
 
-        availablePeroids = excludeAppointmentsFromTimePeroids(availablePeroids, customerAppointments);
-        return calculateAvailableHours(availablePeroids, workService.getWorkById(workId));
+        Flux<TimePeroid> availablePeroidsAfterProviderAppointments = excludeAppointmentsFromTimePeroids(availablePeroidsFlux, providerAppointments);
+        Flux<TimePeroid> availablePeroidsAfterCustomerAppointments = excludeAppointmentsFromTimePeroids(availablePeroidsAfterProviderAppointments, customerAppointments);
+
+        return workMono.flatMapMany(work -> calculateAvailableHours(availablePeroidsAfterCustomerAppointments, work));
     }
 
     @Override
-    public void createNewAppointment(int workId, int providerId, int customerId, LocalDateTime start) {
-        if (isAvailable(workId, providerId, customerId, start)) {
-            Appointment appointment = new Appointment();
-            appointment.setStatus(AppointmentStatus.SCHEDULED);
-            appointment.setCustomer(userService.getCustomerById(customerId));
-            appointment.setProvider(userService.getProviderById(providerId));
-            Work work = workService.getWorkById(workId);
-            appointment.setWork(work);
-            appointment.setStart(start);
-            appointment.setEnd(start.plusMinutes(work.getDuration()));
-            appointmentRepository.save(appointment);
-            notificationService.newNewAppointmentScheduledNotification(appointment, true);
-        } else {
-            throw new RuntimeException();
-        }
+    public Mono<Void> createNewAppointment(int workId, int providerId, int customerId, LocalDateTime start) {
+        return isAvailable(workId, providerId, customerId, start)
+                .flatMap(available -> {
+                    if (available) {
+                        Mono<com.example.slabiak.appointmentscheduler.entity.user.customer.Customer> customerMono = userService.getCustomerById(customerId);
+                        Mono<Provider> providerMono = userService.getProviderById(providerId);
+                        Mono<Work> workMono = workService.getWorkById(workId);
 
+                        return Mono.zip(customerMono, providerMono, workMono)
+                                .flatMap(tuple -> {
+                                    Appointment appointment = new Appointment();
+                                    appointment.setStatus(AppointmentStatus.SCHEDULED);
+                                    appointment.setCustomer(tuple.getT1());
+                                    appointment.setProvider(tuple.getT2());
+                                    Work work = tuple.getT3();
+                                    appointment.setWork(work);
+                                    appointment.setStart(start);
+                                    appointment.setEnd(start.plusMinutes(work.getDuration()));
+                                    return appointmentRepository.save(appointment)
+                                            .flatMap(savedAppointment -> notificationService.newNewAppointmentScheduledNotification(savedAppointment, true));
+                                });
+                    } else {
+                        return Mono.error(new RuntimeException("Appointment slot not available"));
+                    }
+                }).then();
     }
 
     @Override
-    public void addMessageToAppointmentChat(int appointmentId, int authorId, ChatMessage chatMessage) {
-        Appointment appointment = getAppointmentByIdWithAuthorization(appointmentId);
-        if (appointment.getProvider().getId() == authorId || appointment.getCustomer().getId() == authorId) {
-            chatMessage.setAuthor(userService.getUserById(authorId));
-            chatMessage.setAppointment(appointment);
-            chatMessage.setCreatedAt(LocalDateTime.now());
-            chatMessageRepository.save(chatMessage);
-            notificationService.newChatMessageNotification(chatMessage, true);
-        } else {
-            throw new org.springframework.security.access.AccessDeniedException("Unauthorized");
-        }
+    public Mono<Void> addMessageToAppointmentChat(int appointmentId, int authorId, ChatMessage chatMessage) {
+        return getAppointmentByIdWithAuthorization(appointmentId)
+                .flatMap(appointment -> {
+                    if (appointment.getProviderId() == authorId || appointment.getCustomerId() == authorId) {
+                        return userService.getUserById(authorId)
+                                .flatMap(author -> {
+                                    chatMessage.setAuthor(author);
+                                    chatMessage.setAppointment(appointment);
+                                    chatMessage.setCreatedAt(LocalDateTime.now());
+                                    return chatMessageRepository.save(chatMessage)
+                                            .flatMap(savedMessage -> notificationService.newChatMessageNotification(savedMessage, true));
+                                });
+                    } else {
+                        return Mono.error(new org.springframework.security.access.AccessDeniedException("Unauthorized"));
+                    }
+                }).then();
     }
 
+
     @Override
-    public List<TimePeroid> calculateAvailableHours(List<TimePeroid> availableTimePeroids, Work work) {
-        ArrayList<TimePeroid> availableHours = new ArrayList();
-        for (TimePeroid peroid : availableTimePeroids) {
+    public Flux<TimePeroid> calculateAvailableHours(Flux<TimePeroid> availableTimePeroids, Work work) {
+        return availableTimePeroids.flatMap(peroid -> {
+            List<TimePeroid> availableHours = new ArrayList<>();
             TimePeroid workPeroid = new TimePeroid(peroid.getStart(), peroid.getStart().plusMinutes(work.getDuration()));
             while (workPeroid.getEnd().isBefore(peroid.getEnd()) || workPeroid.getEnd().equals(peroid.getEnd())) {
                 availableHours.add(new TimePeroid(workPeroid.getStart(), workPeroid.getStart().plusMinutes(work.getDuration())));
                 workPeroid.setStart(workPeroid.getStart().plusMinutes(work.getDuration()));
                 workPeroid.setEnd(workPeroid.getEnd().plusMinutes(work.getDuration()));
             }
-        }
-        return availableHours;
+            return Flux.fromIterable(availableHours);
+        });
     }
 
     @Override
-    public List<TimePeroid> excludeAppointmentsFromTimePeroids(List<TimePeroid> peroids, List<Appointment> appointments) {
+    public Flux<TimePeroid> excludeAppointmentsFromTimePeroids(Flux<TimePeroid> peroids, Flux<Appointment> appointments) {
+        return peroids.collectList().zipWith(appointments.collectList())
+                .flatMapMany(tuple -> {
+                    List<TimePeroid> p = new ArrayList<>(tuple.getT1());
+                    List<Appointment> a = tuple.getT2();
+                    List<TimePeroid> toAdd = new ArrayList<>();
+                    Collections.sort(a);
 
-        List<TimePeroid> toAdd = new ArrayList();
-        Collections.sort(appointments);
-        for (Appointment appointment : appointments) {
-            for (TimePeroid peroid : peroids) {
-                if ((appointment.getStart().toLocalTime().isBefore(peroid.getStart()) || appointment.getStart().toLocalTime().equals(peroid.getStart())) && appointment.getEnd().toLocalTime().isAfter(peroid.getStart()) && appointment.getEnd().toLocalTime().isBefore(peroid.getEnd())) {
-                    peroid.setStart(appointment.getEnd().toLocalTime());
-                }
-                if (appointment.getStart().toLocalTime().isAfter(peroid.getStart()) && appointment.getStart().toLocalTime().isBefore(peroid.getEnd()) && appointment.getEnd().toLocalTime().isAfter(peroid.getEnd()) || appointment.getEnd().toLocalTime().equals(peroid.getEnd())) {
-                    peroid.setEnd(appointment.getStart().toLocalTime());
-                }
-                if (appointment.getStart().toLocalTime().isAfter(peroid.getStart()) && appointment.getEnd().toLocalTime().isBefore(peroid.getEnd())) {
-                    toAdd.add(new TimePeroid(peroid.getStart(), appointment.getStart().toLocalTime()));
-                    peroid.setStart(appointment.getEnd().toLocalTime());
-                }
-            }
-        }
-        peroids.addAll(toAdd);
-        Collections.sort(peroids);
-        return peroids;
+                    for (Appointment appointment : a) {
+                        for (TimePeroid peroid : p) {
+                            if ((appointment.getStart().toLocalTime().isBefore(peroid.getStart()) || appointment.getStart().toLocalTime().equals(peroid.getStart())) && appointment.getEnd().toLocalTime().isAfter(peroid.getStart()) && appointment.getEnd().toLocalTime().isBefore(peroid.getEnd())) {
+                                peroid.setStart(appointment.getEnd().toLocalTime());
+                            }
+                            if (appointment.getStart().toLocalTime().isAfter(peroid.getStart()) && appointment.getStart().toLocalTime().isBefore(peroid.getEnd()) && (appointment.getEnd().toLocalTime().isAfter(peroid.getEnd()) || appointment.getEnd().toLocalTime().equals(peroid.getEnd()))) {
+                                peroid.setEnd(appointment.getStart().toLocalTime());
+                            }
+                            if (appointment.getStart().toLocalTime().isAfter(peroid.getStart()) && appointment.getEnd().toLocalTime().isBefore(peroid.getEnd())) {
+                                toAdd.add(new TimePeroid(peroid.getStart(), appointment.getStart().toLocalTime()));
+                                peroid.setStart(appointment.getEnd().toLocalTime());
+                            }
+                        }
+                    }
+                    p.addAll(toAdd);
+                    Collections.sort(p);
+                    return Flux.fromIterable(p);
+                });
     }
 
     @Override
-    public List<Appointment> getCanceledAppointmentsByCustomerIdForCurrentMonth(int customerId) {
-        return appointmentRepository.findByCustomerIdCanceledAfterDate(customerId, LocalDate.now().with(TemporalAdjusters.firstDayOfMonth()).atStartOfDay());
+    public Flux<Appointment> getCanceledAppointmentsByCustomerIdForCurrentMonth(int customerId) {
+        return appointmentRepository.findByCustomerIdAndCancelerIdAndCanceledAtAfter(customerId, customerId, LocalDate.now().with(TemporalAdjusters.firstDayOfMonth()).atStartOfDay());
     }
 
-    @Override
-    public void updateUserAppointmentsStatuses(int userId) {
-        for (Appointment appointment : appointmentRepository.findScheduledByUserIdWithEndBeforeDate(LocalDateTime.now(), userId)) {
-            appointment.setStatus(AppointmentStatus.FINISHED);
-            updateAppointment(appointment);
-        }
-
-        for (Appointment appointment : appointmentRepository.findFinishedByUserIdWithEndBeforeDate(LocalDateTime.now().minusDays(1), userId)) {
-
-            appointment.setStatus(AppointmentStatus.INVOICED);
-            updateAppointment(appointment);
-        }
-    }
 
     @Override
-    public void updateAllAppointmentsStatuses() {
-        appointmentRepository.findScheduledWithEndBeforeDate(LocalDateTime.now())
-                .forEach(appointment -> {
+    public Mono<Void> updateUserAppointmentsStatuses(int userId) {
+        Mono<Void> updateScheduled = appointmentRepository.findScheduledByUserIdWithEndBeforeDate(LocalDateTime.now(), userId)
+                .flatMap(appointment -> {
                     appointment.setStatus(AppointmentStatus.FINISHED);
-                    updateAppointment(appointment);
-                    if (LocalDateTime.now().minusDays(1).isBefore(appointment.getEnd())) {
-                        notificationService.newAppointmentFinishedNotification(appointment, true);
+                    return updateAppointment(appointment);
+                }).then();
+
+        Mono<Void> updateFinished = appointmentRepository.findFinishedByUserIdWithEndBeforeDate(LocalDateTime.now().minusDays(1), userId)
+                .flatMap(appointment -> {
+                    appointment.setStatus(AppointmentStatus.INVOICED);
+                    return updateAppointment(appointment);
+                }).then();
+
+        return updateScheduled.then(updateFinished);
+    }
+
+    @Override
+    public Mono<Void> updateAllAppointmentsStatuses() {
+        Mono<Void> updateScheduled = appointmentRepository.findByStatusAndEndBefore(AppointmentStatus.SCHEDULED, LocalDateTime.now())
+                .flatMap(appointment -> {
+                    appointment.setStatus(AppointmentStatus.FINISHED);
+                    return updateAppointment(appointment)
+                            .then(Mono.defer(() -> {
+                                if (LocalDateTime.now().minusDays(1).isBefore(appointment.getEnd())) {
+                                    return notificationService.newAppointmentFinishedNotification(appointment, true);
+                                }
+                                return Mono.empty();
+                            }));
+                }).then();
+
+        Mono<Void> updateFinished = appointmentRepository.findByStatusAndEndBefore(AppointmentStatus.FINISHED, LocalDateTime.now().minusDays(1))
+                .flatMap(appointment -> {
+                    appointment.setStatus(AppointmentStatus.CONFIRMED);
+                    return updateAppointment(appointment);
+                }).then();
+        return updateScheduled.then(updateFinished);
+    }
+
+    @Override
+    public Mono<Void> updateAppointmentsStatusesWithExpiredExchangeRequest() {
+        return appointmentRepository.findByStatusAndStartBefore(AppointmentStatus.EXCHANGE_REQUESTED, LocalDateTime.now().plusDays(1))
+                .flatMap(appointment -> {
+                    appointment.setStatus(AppointmentStatus.SCHEDULED);
+                    return updateAppointment(appointment);
+                }).then();
+    }
+
+    @Override
+    public Mono<Void> cancelUserAppointmentById(int appointmentId, int userId) {
+        return appointmentRepository.findById(appointmentId)
+                .flatMap(appointment -> {
+                    if (appointment.getCustomerId() == userId || appointment.getProviderId() == userId) {
+                        return userService.getUserById(userId)
+                                .flatMap(canceler -> {
+                                    appointment.setStatus(AppointmentStatus.CANCELED);
+                                    appointment.setCanceler(canceler);
+                                    appointment.setCanceledAt(LocalDateTime.now());
+                                    return appointmentRepository.save(appointment)
+                                            .flatMap(savedAppointment -> {
+                                                if (canceler.getId() == savedAppointment.getCustomerId()) {
+                                                    return notificationService.newAppointmentCanceledByCustomerNotification(savedAppointment, true);
+                                                } else if (canceler.getId() == savedAppointment.getProviderId()) {
+                                                    return notificationService.newAppointmentCanceledByProviderNotification(savedAppointment, true);
+                                                }
+                                                return Mono.empty();
+                                            });
+                                });
+                    } else {
+                        return Mono.error(new org.springframework.security.access.AccessDeniedException("Unauthorized"));
+                    }
+                }).then();
+    }
+
+    @Override
+    public Mono<Boolean> isCustomerAllowedToRejectAppointment(int userId, int appointmentId) {
+        Mono<User> userMono = userService.getUserById(userId);
+        Mono<Appointment> appointmentMono = getAppointmentByIdWithAuthorization(appointmentId);
+
+        return Mono.zip(userMono, appointmentMono)
+                .map(tuple -> {
+                    User user = tuple.getT1();
+                    Appointment appointment = tuple.getT2();
+                    return appointment.getCustomerId() == user.getId() && appointment.getStatus().equals(AppointmentStatus.FINISHED) && !LocalDateTime.now().isAfter(appointment.getEnd().plusDays(1));
+                });
+    }
+
+    @Override
+    public Mono<Boolean> requestAppointmentRejection(int appointmentId, int customerId) {
+        return isCustomerAllowedToRejectAppointment(customerId, appointmentId)
+                .flatMap(allowed -> {
+                    if (allowed) {
+                        return getAppointmentByIdWithAuthorization(appointmentId)
+                                .flatMap(appointment -> {
+                                    appointment.setStatus(AppointmentStatus.REJECTION_REQUESTED);
+                                    return notificationService.newAppointmentRejectionRequestedNotification(appointment, true)
+                                            .then(updateAppointment(appointment))
+                                            .thenReturn(true);
+                                });
+                    } else {
+                        return Mono.just(false);
                     }
                 });
+    }
 
-        appointmentRepository.findFinishedWithEndBeforeDate(LocalDateTime.now().minusDays(1))
-                .forEach(appointment -> {
-                    appointment.setStatus(AppointmentStatus.CONFIRMED);
-                    updateAppointment(appointment);
+
+    @Override
+    public Mono<Boolean> requestAppointmentRejection(String token) {
+        return Mono.fromCallable(() -> jwtTokenService.validateToken(token))
+                .flatMap(valid -> {
+                    if (valid) {
+                        int appointmentId = jwtTokenService.getAppointmentIdFromToken(token);
+                        int customerId = jwtTokenService.getCustomerIdFromToken(token);
+                        return requestAppointmentRejection(appointmentId, customerId);
+                    }
+                    return Mono.just(false);
+                });
+    }
+
+
+    @Override
+    public Mono<Boolean> isProviderAllowedToAcceptRejection(int providerId, int appointmentId) {
+        Mono<User> userMono = userService.getUserById(providerId);
+        Mono<Appointment> appointmentMono = getAppointmentByIdWithAuthorization(appointmentId);
+
+        return Mono.zip(userMono, appointmentMono)
+                .map(tuple -> {
+                    User user = tuple.getT1();
+                    Appointment appointment = tuple.getT2();
+                    return appointment.getProviderId() == user.getId() && appointment.getStatus().equals(AppointmentStatus.REJECTION_REQUESTED);
                 });
     }
 
     @Override
-    public void updateAppointmentsStatusesWithExpiredExchangeRequest() {
-        appointmentRepository.findExchangeRequestedWithStartBefore(LocalDateTime.now().plusDays(1))
-                .forEach(appointment -> {
-                    appointment.setStatus(AppointmentStatus.SCHEDULED);
-                    updateAppointment(appointment);
+    public Mono<Boolean> acceptRejection(int appointmentId, int providerId) {
+        return isProviderAllowedToAcceptRejection(providerId, appointmentId)
+                .flatMap(allowed -> {
+                    if (allowed) {
+                        return getAppointmentByIdWithAuthorization(appointmentId)
+                                .flatMap(appointment -> {
+                                    appointment.setStatus(AppointmentStatus.REJECTED);
+                                    return updateAppointment(appointment)
+                                            .then(notificationService.newAppointmentRejectionAcceptedNotification(appointment, true))
+                                            .thenReturn(true);
+                                });
+                    } else {
+                        return Mono.just(false);
+                    }
                 });
     }
 
     @Override
-    public void cancelUserAppointmentById(int appointmentId, int userId) {
-        Appointment appointment = appointmentRepository.getOne(appointmentId);
-        if (appointment.getCustomer().getId() == userId || appointment.getProvider().getId() == userId) {
-            appointment.setStatus(AppointmentStatus.CANCELED);
-            User canceler = userService.getUserById(userId);
-            appointment.setCanceler(canceler);
-            appointment.setCanceledAt(LocalDateTime.now());
-            appointmentRepository.save(appointment);
-            if (canceler.equals(appointment.getCustomer())) {
-                notificationService.newAppointmentCanceledByCustomerNotification(appointment, true);
-            } else if (canceler.equals(appointment.getProvider())) {
-                notificationService.newAppointmentCanceledByProviderNotification(appointment, true);
-            }
-        } else {
-            throw new org.springframework.security.access.AccessDeniedException("Unauthorized");
-        }
+    public Mono<Boolean> acceptRejection(String token) {
+        return Mono.fromCallable(() -> jwtTokenService.validateToken(token))
+                .flatMap(valid -> {
+                    if (valid) {
+                        int appointmentId = jwtTokenService.getAppointmentIdFromToken(token);
+                        int providerId = jwtTokenService.getProviderIdFromToken(token);
+                        return acceptRejection(appointmentId, providerId);
+                    }
+                    return Mono.just(false);
+                });
+    }
 
+    @Override
+    public Mono<String> getCancelNotAllowedReason(int userId, int appointmentId) {
+        Mono<User> userMono = userService.getUserById(userId);
+        Mono<Appointment> appointmentMono = getAppointmentByIdWithAuthorization(appointmentId);
 
+        return Mono.zip(userMono, appointmentMono)
+                .flatMap(tuple -> {
+                    User user = tuple.getT1();
+                    Appointment appointment = tuple.getT2();
+
+                    if (user.getRoles().stream().anyMatch(role -> role.getName().equals("ROLE_ADMIN"))) {
+                        return Mono.just("Only customer or provider can cancel appointments");
+                    }
+
+                    if (appointment.getProviderId() == user.getId()) {
+                        if (!appointment.getStatus().equals(AppointmentStatus.SCHEDULED)) {
+                            return Mono.just("Only appoinmtents with scheduled status can be cancelled.");
+                        } else {
+                            return Mono.empty(); // null reason
+                        }
+                    }
+
+                    if (appointment.getCustomerId() == user.getId()) {
+                        if (!appointment.getStatus().equals(AppointmentStatus.SCHEDULED)) {
+                            return Mono.just("Only appoinmtents with scheduled status can be cancelled.");
+                        } else if (LocalDateTime.now().plusDays(1).isAfter(appointment.getStart())) {
+                            return Mono.just("Appointments which will be in less than 24 hours cannot be canceled.");
+                        } else {
+                            return workService.getWorkById(appointment.getWorkId())
+                                    .flatMap(work -> {
+                                        if (!work.getEditable()) {
+                                            return Mono.just("This type of appointment can be canceled only by Provider.");
+                                        }
+                                        return getCanceledAppointmentsByCustomerIdForCurrentMonth(userId).count()
+                                                .map(count -> {
+                                                    if (count >= NUMBER_OF_ALLOWED_CANCELATIONS_PER_MONTH) {
+                                                        return "You can't cancel this appointment because you exceeded maximum number of cancellations in this month.";
+                                                    } else {
+                                                        return null;
+                                                    }
+                                                });
+                                    });
+                        }
+                    }
+                    return Mono.empty(); // null reason
+                });
     }
 
 
     @Override
-    public boolean isCustomerAllowedToRejectAppointment(int userId, int appointmentId) {
-        User user = userService.getUserById(userId);
-        Appointment appointment = getAppointmentByIdWithAuthorization(appointmentId);
-
-        return appointment.getCustomer().equals(user) && appointment.getStatus().equals(AppointmentStatus.FINISHED) && !LocalDateTime.now().isAfter(appointment.getEnd().plusDays(1));
+    public Mono<Long> getNumberOfCanceledAppointmentsForUser(int userId) {
+        return appointmentRepository.findByCancelerId(userId).count();
     }
 
     @Override
-    public boolean requestAppointmentRejection(int appointmentId, int customerId) {
-        if (isCustomerAllowedToRejectAppointment(customerId, appointmentId)) {
-            Appointment appointment = getAppointmentByIdWithAuthorization(appointmentId);
-            appointment.setStatus(AppointmentStatus.REJECTION_REQUESTED);
-            notificationService.newAppointmentRejectionRequestedNotification(appointment, true);
-            updateAppointment(appointment);
-            return true;
-        } else {
-            return false;
-        }
-
-    }
-
-
-    @Override
-    public boolean requestAppointmentRejection(String token) {
-        if (jwtTokenService.validateToken(token)) {
-            int appointmentId = jwtTokenService.getAppointmentIdFromToken(token);
-            int customerId = jwtTokenService.getCustomerIdFromToken(token);
-            return requestAppointmentRejection(appointmentId, customerId);
-        }
-        return false;
-    }
-
-
-    @Override
-    public boolean isProviderAllowedToAcceptRejection(int providerId, int appointmentId) {
-        User user = userService.getUserById(providerId);
-        Appointment appointment = getAppointmentByIdWithAuthorization(appointmentId);
-
-        return appointment.getProvider().equals(user) && appointment.getStatus().equals(AppointmentStatus.REJECTION_REQUESTED);
+    public Mono<Long> getNumberOfScheduledAppointmentsForUser(int userId) {
+        return appointmentRepository.findScheduledByUserId(userId).count();
     }
 
     @Override
-    public boolean acceptRejection(int appointmentId, int customerId) {
-        if (isProviderAllowedToAcceptRejection(customerId, appointmentId)) {
-            Appointment appointment = getAppointmentByIdWithAuthorization(appointmentId);
-            appointment.setStatus(AppointmentStatus.REJECTED);
-            updateAppointment(appointment);
-            notificationService.newAppointmentRejectionAcceptedNotification(appointment, true);
-            return true;
-        } else {
-            return false;
-        }
+    public Mono<Boolean> isAvailable(int workId, int providerId, int customerId, LocalDateTime start) {
+        return workService.isWorkForCustomer(workId, customerId)
+                .flatMap(isWorkForCustomer -> {
+                    if (!isWorkForCustomer) {
+                        return Mono.just(false);
+                    }
+                    return workService.getWorkById(workId)
+                            .flatMap(work -> {
+                                TimePeroid timePeroid = new TimePeroid(start.toLocalTime(), start.toLocalTime().plusMinutes(work.getDuration()));
+                                return getAvailableHours(providerId, customerId, workId, start.toLocalDate())
+                                        .collectList()
+                                        .map(availableHours -> availableHours.contains(timePeroid));
+                            });
+                });
     }
 
     @Override
-    public boolean acceptRejection(String token) {
-        if (jwtTokenService.validateToken(token)) {
-            int appointmentId = jwtTokenService.getAppointmentIdFromToken(token);
-            int providerId = jwtTokenService.getProviderIdFromToken(token);
-            return acceptRejection(appointmentId, providerId);
-        }
-        return false;
-    }
-
-    @Override
-    public String getCancelNotAllowedReason(int userId, int appointmentId) {
-        User user = userService.getUserById(userId);
-        Appointment appointment = getAppointmentByIdWithAuthorization(appointmentId);
-
-        if (user.hasRole("ROLE_ADMIN")) {
-            return "Only customer or provider can cancel appointments";
-        }
-
-        if (appointment.getProvider().equals(user)) {
-            if (!appointment.getStatus().equals(AppointmentStatus.SCHEDULED)) {
-                return "Only appoinmtents with scheduled status can be cancelled.";
-            } else {
-                return null;
-            }
-        }
-
-        if (appointment.getCustomer().equals(user)) {
-            if (!appointment.getStatus().equals(AppointmentStatus.SCHEDULED)) {
-                return "Only appoinmtents with scheduled status can be cancelled.";
-            } else if (LocalDateTime.now().plusDays(1).isAfter(appointment.getStart())) {
-                return "Appointments which will be in less than 24 hours cannot be canceled.";
-            } else if (!appointment.getWork().getEditable()) {
-                return "This type of appointment can be canceled only by Provider.";
-            } else if (getCanceledAppointmentsByCustomerIdForCurrentMonth(userId).size() >= NUMBER_OF_ALLOWED_CANCELATIONS_PER_MONTH) {
-                return "You can't cancel this appointment because you exceeded maximum number of cancellations in this month.";
-            } else {
-                return null;
-            }
-        }
-        return null;
-    }
-
-    @Override
-    public int getNumberOfCanceledAppointmentsForUser(int userId) {
-        return appointmentRepository.findCanceledByUser(userId).size();
-    }
-
-    @Override
-    public int getNumberOfScheduledAppointmentsForUser(int userId) {
-        return appointmentRepository.findScheduledByUserId(userId).size();
-    }
-
-    @Override
-    public boolean isAvailable(int workId, int providerId, int customerId, LocalDateTime start) {
-        if (!workService.isWorkForCustomer(workId, customerId)) {
-            return false;
-        }
-        Work work = workService.getWorkById(workId);
-        TimePeroid timePeroid = new TimePeroid(start.toLocalTime(), start.toLocalTime().plusMinutes(work.getDuration()));
-        return getAvailableHours(providerId, customerId, workId, start.toLocalDate()).contains(timePeroid);
-    }
-
-    @Override
-    public List<Appointment> getConfirmedAppointmentsByCustomerId(int customerId) {
-        return appointmentRepository.findConfirmedByCustomerId(customerId);
+    public Flux<Appointment> getConfirmedAppointmentsByCustomerId(int customerId) {
+        return appointmentRepository.findByStatusAndCustomerId(AppointmentStatus.CONFIRMED, customerId);
     }
 }

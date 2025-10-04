@@ -10,77 +10,76 @@ import com.example.slabiak.appointmentscheduler.entity.user.customer.RetailCusto
 import com.example.slabiak.appointmentscheduler.entity.user.provider.Provider;
 import com.example.slabiak.appointmentscheduler.model.ChangePasswordForm;
 import com.example.slabiak.appointmentscheduler.model.UserForm;
-
-import java.util.Collection;
-import java.util.List;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 public interface UserService {
     /*
      * User
      * */
-    boolean userExists(String userName);
+    Mono<Boolean> userExists(String userName);
 
-    User getUserById(int userId);
+    Mono<User> getUserById(int userId);
 
-    User getUserByUsername(String userName);
+    Mono<User> getUserByUsername(String userName);
 
-    List<User> getUsersByRoleName(String roleName);
+    Flux<User> getUsersByRoleName(String roleName);
 
-    List<User> getAllUsers();
+    Flux<User> getAllUsers();
 
-    void deleteUserById(int userId);
+    Mono<Void> deleteUserById(int userId);
 
-    void updateUserPassword(ChangePasswordForm passwordChangeForm);
+    Mono<Void> updateUserPassword(ChangePasswordForm passwordChangeForm);
 
     /*
      * Provider
      * */
-    Provider getProviderById(int providerId);
+    Mono<Provider> getProviderById(int providerId);
 
-    List<Provider> getProvidersWithRetailWorks();
+    Flux<Provider> getProvidersWithRetailWorks();
 
-    List<Provider> getProvidersWithCorporateWorks();
+    Flux<Provider> getProvidersWithCorporateWorks();
 
-    List<Provider> getProvidersByWork(Work work);
+    Flux<Provider> getProvidersByWork(Work work);
 
-    List<Provider> getAllProviders();
+    Flux<Provider> getAllProviders();
 
-    void saveNewProvider(UserForm userForm);
+    Mono<Void> saveNewProvider(UserForm userForm);
 
-    void updateProviderProfile(UserForm updateData);
+    Mono<Void> updateProviderProfile(UserForm updateData);
 
-    Collection<Role> getRolesForProvider();
+    Flux<Role> getRolesForProvider();
 
     /*
      * Customer
      * */
-    Customer getCustomerById(int customerId);
+    Mono<Customer> getCustomerById(int customerId);
 
-    List<Customer> getAllCustomers();
+    Flux<Customer> getAllCustomers();
 
     /*
      * RetailCustomer
      * */
-    RetailCustomer getRetailCustomerById(int retailCustomerId);
+    Mono<RetailCustomer> getRetailCustomerById(int retailCustomerId);
 
-    void saveNewRetailCustomer(UserForm userForm);
+    Mono<Void> saveNewRetailCustomer(UserForm userForm);
 
-    void updateRetailCustomerProfile(UserForm updateData);
+    Mono<Void> updateRetailCustomerProfile(UserForm updateData);
 
-    Collection<Role> getRolesForRetailCustomer();
+    Flux<Role> getRolesForRetailCustomer();
 
     /*
      * CorporateCustomer
      * */
-    CorporateCustomer getCorporateCustomerById(int corporateCustomerId);
+    Mono<CorporateCustomer> getCorporateCustomerById(int corporateCustomerId);
 
-    List<RetailCustomer> getAllRetailCustomers();
+    Flux<RetailCustomer> getAllRetailCustomers();
 
-    void saveNewCorporateCustomer(UserForm userForm);
+    Mono<Void> saveNewCorporateCustomer(UserForm userForm);
 
-    void updateCorporateCustomerProfile(UserForm updateData);
+    Mono<Void> updateCorporateCustomerProfile(UserForm updateData);
 
-    Collection<Role> getRoleForCorporateCustomers();
+    Flux<Role> getRoleForCorporateCustomers();
 
 
 }

@@ -1,7 +1,9 @@
 package com.example.slabiak.appointmentscheduler.service;
 
-public interface ScheduledTasksService {
-    void updateAllAppointmentsStatuses();
+import reactor.core.publisher.Mono;
 
-    void issueInvoicesForCurrentMonth();
+public interface ScheduledTasksService {
+    Mono<Void> updateAllAppointmentsStatuses();
+
+    Mono<Void> issueInvoicesForCurrentMonth();
 }

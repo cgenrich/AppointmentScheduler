@@ -3,50 +3,31 @@ package com.example.slabiak.appointmentscheduler.entity.user;
 import com.example.slabiak.appointmentscheduler.entity.BaseEntity;
 import com.example.slabiak.appointmentscheduler.entity.Notification;
 import com.example.slabiak.appointmentscheduler.model.UserForm;
+import org.springframework.data.annotation.Transient;
+import org.springframework.data.relational.core.mapping.Table;
 
-import javax.persistence.*;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 
 
-@Entity
-@Table(name = "users")
-@Inheritance(strategy = InheritanceType.JOINED)
+@Table("users")
 public class User extends BaseEntity {
 
-    @Column(name = "username")
     private String userName;
-
-    @Column(name = "password")
     private String password;
-
-    @Column(name = "first_name")
     private String firstName;
-
-    @Column(name = "last_name")
     private String lastName;
-
-    @Column(name = "email")
     private String email;
-
-    @Column(name = "mobile")
     private String mobile;
-
-    @Column(name = "street")
     private String street;
-
-    @Column(name = "city")
     private String city;
-
-    @Column(name = "postcode")
     private String postcode;
 
-    @OneToMany(mappedBy = "user")
+    @Transient
     private List<Notification> notifications;
 
-    @ManyToMany(fetch = FetchType.EAGER)
-    @JoinTable(name = "users_roles", joinColumns = @JoinColumn(name = "user_id"), inverseJoinColumns = @JoinColumn(name = "role_id"))
+    @Transient
     private Collection<Role> roles;
 
     public User() {
@@ -158,6 +139,9 @@ public class User extends BaseEntity {
     }
 
     public boolean hasRole(String roleName) {
+        if (roles == null) {
+            return false;
+        }
         for (Role role : roles) {
             if (role.getName().equals(roleName)) {
                 return true;

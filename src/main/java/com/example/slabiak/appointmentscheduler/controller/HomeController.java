@@ -6,6 +6,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import reactor.core.publisher.Mono;
 
 @Controller
 public class HomeController {
@@ -17,22 +18,24 @@ public class HomeController {
     }
 
     @GetMapping("/")
-    public String showHome(Model model, @AuthenticationPrincipal CustomUserDetails currentUser) {
-        model.addAttribute("user", userService.getUserById(currentUser.getId()));
-        return "home";
+    public Mono<String> showHome(Model model, @AuthenticationPrincipal CustomUserDetails currentUser) {
+        return userService.getUserById(currentUser.getId())
+                .map(user -> {
+                    model.addAttribute("user", user);
+                    return "home";
+                });
     }
 
     @GetMapping("/login")
-    public String login(Model model, @AuthenticationPrincipal CustomUserDetails currentUser) {
-        if (currentUser != null) {
-            return "redirect:/";
-        }
-        return "users/login";
+    public Mono<String> login(@AuthenticationPrincipal Mono<CustomUserDetails> currentUserMono) {
+        return currentUserMono
+                .flatMap(principal -> Mono.just("redirect:/"))
+                .switchIfEmpty(Mono.just("users/login"));
     }
 
     @GetMapping("/access-denied")
-    public String showAccessDeniedPage() {
-        return "access-denied";
+    public Mono<String> showAccessDeniedPage() {
+        return Mono.just("access-denied");
     }
 
 

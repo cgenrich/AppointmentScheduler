@@ -6,26 +6,24 @@ import com.example.slabiak.appointmentscheduler.entity.WorkingPlan;
 import com.example.slabiak.appointmentscheduler.entity.user.Role;
 import com.example.slabiak.appointmentscheduler.entity.user.User;
 import com.example.slabiak.appointmentscheduler.model.UserForm;
+import org.springframework.data.annotation.Transient;
+import org.springframework.data.relational.core.mapping.Table;
 
-import javax.persistence.*;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 
-@Entity
-@Table(name = "providers")
-@PrimaryKeyJoinColumn(name = "id_provider")
+@Table("providers")
 public class Provider extends User {
 
-    @OneToMany(mappedBy = "provider")
+    @Transient
     private List<Appointment> appointments;
 
-    @ManyToMany
-    @JoinTable(name = "works_providers", joinColumns = @JoinColumn(name = "id_user"), inverseJoinColumns = @JoinColumn(name = "id_work"))
+    @Transient
     private List<Work> works;
 
-    @OneToOne(mappedBy = "provider", cascade = {CascadeType.ALL})
+    @Transient
     private WorkingPlan workingPlan;
 
     public Provider() {
@@ -70,9 +68,11 @@ public class Provider extends User {
 
     public List<Work> getCorporateWorks() {
         List<Work> corporateWorks = new ArrayList<>();
-        for (Work w : works) {
-            if (w.getTargetCustomer().equals("corporate")) {
-                corporateWorks.add(w);
+        if (works != null) {
+            for (Work w : works) {
+                if (w.getTargetCustomer().equals("corporate")) {
+                    corporateWorks.add(w);
+                }
             }
         }
         return corporateWorks;
@@ -80,9 +80,11 @@ public class Provider extends User {
 
     public List<Work> getRetailWorks() {
         List<Work> retailWorks = new ArrayList<>();
-        for (Work w : works) {
-            if (w.getTargetCustomer().equals("retail")) {
-                retailWorks.add(w);
+        if (works != null) {
+            for (Work w : works) {
+                if (w.getTargetCustomer().equals("retail")) {
+                    retailWorks.add(w);
+                }
             }
         }
         return retailWorks;
@@ -99,7 +101,6 @@ public class Provider extends User {
 
     @Override
     public int hashCode() {
-        return Objects.hash(appointments, works, workingPlan);
+        return Objects.hash(super.hashCode(), appointments, works, workingPlan);
     }
-
 }

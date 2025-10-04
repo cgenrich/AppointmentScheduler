@@ -1,30 +1,24 @@
 package com.example.slabiak.appointmentscheduler.entity;
 
 import com.example.slabiak.appointmentscheduler.entity.user.User;
+import org.springframework.data.annotation.Transient;
+import org.springframework.data.relational.core.mapping.Table;
 
-import javax.persistence.*;
 import java.time.LocalDateTime;
 
-@Entity
-@Table(name = "messages")
+@Table("messages")
 public class ChatMessage extends BaseEntity implements Comparable<ChatMessage> {
 
-    @Column(name = "created_at")
     private LocalDateTime createdAt;
-
-    @Column(name = "message")
     private String message;
-
-    @ManyToOne
-    @JoinColumn(name = "id_author")
+    private int authorId;
+    @Transient
     private User author;
-
-    @ManyToOne
-    @JoinColumn(name = "id_appointment")
+    private int appointmentId;
+    @Transient
     private Appointment appointment;
 
     public ChatMessage() {
-
     }
 
     public LocalDateTime getCreatedAt() {
@@ -49,6 +43,9 @@ public class ChatMessage extends BaseEntity implements Comparable<ChatMessage> {
 
     public void setAuthor(User author) {
         this.author = author;
+        if (author != null) {
+            this.authorId = author.getId();
+        }
     }
 
     public Appointment getAppointment() {
@@ -57,10 +54,29 @@ public class ChatMessage extends BaseEntity implements Comparable<ChatMessage> {
 
     public void setAppointment(Appointment appointment) {
         this.appointment = appointment;
+        if (appointment != null) {
+            this.appointmentId = appointment.getId();
+        }
     }
 
     @Override
     public int compareTo(ChatMessage o) {
         return this.createdAt.compareTo(o.getCreatedAt());
+    }
+
+    public int getAuthorId() {
+        return authorId;
+    }
+
+    public void setAuthorId(int authorId) {
+        this.authorId = authorId;
+    }
+
+    public int getAppointmentId() {
+        return appointmentId;
+    }
+
+    public void setAppointmentId(int appointmentId) {
+        this.appointmentId = appointmentId;
     }
 }
